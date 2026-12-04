@@ -14,9 +14,9 @@ def housing_yz():
 
 
 def stage1_sketches(body):
-    # Front section (XZ) of the socket: outer, inner (lower + channel as one T loop).
+    # Front section (XZ) of the socket: outer, inner (lower + channel as one loop).
+    # The shoulder slopes from the lower inner to the channel top (no flat overhang).
     lo = "W_body/2 + clr_mate"
-    ch = "fin_half + clr_mate"
     zl = "H_body + clr_mate"
     poly_sketch(body, "S1_M_front", "XZ_Plane", [
         rect("-W_out/2", "W_out/2", "z_out_bot", "z_out_top"),
@@ -24,10 +24,8 @@ def stage1_sketches(body):
             ("-(%s)" % lo, "-clr_mate"),
             (lo, "-clr_mate"),
             (lo, zl),
-            (ch, zl),
-            (ch, "z_sock_top"),
-            ("-(%s)" % ch, "z_sock_top"),
-            ("-(%s)" % ch, zl),
+            ("x_sock_top", "z_sock_top"),
+            ("-x_sock_top", "z_sock_top"),
             ("-(%s)" % lo, zl),
         ],
     ])

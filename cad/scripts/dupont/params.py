@@ -43,6 +43,8 @@ DERIVED = [
     ("z_out_bot", "-clr_mate - sock_floor"),
     ("z_sock_top", "z_arm_top + clr_mate"),
     ("z_out_top", "z_sock_top + sock_roof"),
+    # Top half-width of the socket inner loop: the shoulder slopes at 45 deg or steeper.
+    ("x_sock_top", "max(fin_half + clr_mate, W_body/2 + clr_mate - (z_sock_top - H_body - clr_mate))"),
     ("W_out", "W_body + 2*(clr_mate + sock_wall)"),
     ("mark_xf", "-(W_body/2 - mark_insf)"),
     ("mark_xm", "-(W_out/2 - mark_insm)"),

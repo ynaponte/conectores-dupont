@@ -8,7 +8,8 @@ import Sketcher
 from .params import ALIAS, DERIVED, PARAMS
 
 SHEET = "Params"
-_IDENT = re.compile(r"(?<![\w.])([A-Za-z_]\w*)")
+# An identifier not after "." and not a function call ("max(") is an alias.
+_IDENT = re.compile(r"(?<![\w.])([A-Za-z_]\w*)\b(?!\s*\()")
 
 
 def alias(name):
@@ -147,17 +148,22 @@ def inside(shp, v):
     return shp.isInside(v, 1e-6, True)
 
 
-def _bbox(doc, sketch):
+def edges(doc, sketch):
+    """Non-construction edges of a sketch, in global coordinates."""
     sk = doc.getObject(sketch) if isinstance(sketch, str) else sketch
     pl = sk.getGlobalPlacement()
-    edges = []
+    out = []
     for i, g in enumerate(sk.Geometry):
         if sk.getConstruction(i):
             continue
         e = g.toShape()
         e.Placement = pl
-        edges.append(e)
-    return Part.Compound(edges).BoundBox
+        out.append(e)
+    return out
+
+
+def _bbox(doc, sketch):
+    return Part.Compound(edges(doc, sketch)).BoundBox
 
 
 def width_x(doc, sketch):
