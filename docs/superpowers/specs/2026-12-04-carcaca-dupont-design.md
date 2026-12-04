@@ -10,6 +10,8 @@ requisito crítico: o conector não pode abrir nem soltar um fio durante o uso.
 
 ## Objetivos
 
+- A carcaça cria o conector: cada jumper entra inteiro, com a capinha 1 pino
+  original e o terminal dentro dela. Nada é desmontado.
 - Quatro peças: macho 4 vias, fêmea 4 vias, macho 5 vias, fêmea 5 vias.
 - Travas reversíveis, só por flexão do plástico (sem dobradiças).
 - Impressão FDM em PLA, com tolerâncias parametrizadas.
@@ -35,7 +37,7 @@ requisito crítico: o conector não pode abrir nem soltar um fio durante o uso.
 | Passo | 2,54 mm, sem paredes entre capinhas | aprovado |
 | Pino macho exposto | 6,0 mm | **assumido, medir** |
 | Diâmetro externo do fio | até 1,3 mm | **assumido, medir** |
-| Bico / camada | 0,4 / 0,2 mm | **assumido, confirmar** |
+| Bico / camada | 0,4 / 0,1 mm | confirmado; prioridade para resolução |
 
 ## Abordagens consideradas (trava macho–fêmea)
 
@@ -107,6 +109,7 @@ comprimento acoplado.
 
 ## Impressão
 
+- Camada de 0,1 mm.
 - Deitada, piso na mesa. As tensões de flexão ficam ao longo das camadas.
 - Sob o braço da fêmea e sob as linguetas do macho: uma nervura destacável de
   0,4 mm na ponta livre, para imprimir o vão como ponte, sem suporte do fatiador.
