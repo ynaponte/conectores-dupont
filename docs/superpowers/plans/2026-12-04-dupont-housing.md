@@ -38,7 +38,7 @@
 
 ## Review Focus
 
-1. The user tunes `clr_x` or `clr_z` after the coupon print. The parts must rebuild and keep latch overlap. (Task 5)
+1. The user tunes `clr_x` after the coupon print. The parts must rebuild and keep latch overlap. (Task 5)
 2. The measured pin length is not 6.0 mm. The pin must stay inside the socket and engage 3.0 mm or more. (Task 3)
 3. A housing touches the cavity roof. The tongue must still hold it. (Task 4)
 4. A wire is thicker than 1.3 mm. The tongue hook must not cut into a 1.3 mm wire; report the limit. (Task 4)
