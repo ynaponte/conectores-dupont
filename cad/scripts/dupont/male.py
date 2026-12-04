@@ -3,6 +3,7 @@
 XZ_Plane sketch: local (x, y) = global (X, Z).
 YZ_Plane sketch: local (x, y) = global (Y, Z).
 """
+from .female import tongue_features
 from .lib import hide_sketches, pad, pocket, poly_sketch, rect
 
 Z_CAV_TOP = "floor_t + H_cav"
@@ -120,6 +121,15 @@ def stage3_cavities(body):
     pocket(body, "C3_M_socket_pocket", sk, "sock_depth")
 
 
+def stage4_latches(body):
+    """Window through the socket roof; tongue slits, floor removal, tongue hooks and
+    nail steps (female values mirrored Y -> -Y)."""
+    sk = poly_sketch(body, "L4_M_window", "YZ_Plane",
+                     [rect("win_front", "win_rear", "z_sock_top", "z_out_top")])
+    pocket(body, "L4_M_window_pocket", sk, "arm_w + win_extra", symmetric=True)
+    tongue_features(body, "M", -1)
+
+
 def build(doc, stage):
     body = doc.addObject("PartDesign::Body", "Body")
     stage1_sketches(body)
@@ -127,6 +137,8 @@ def build(doc, stage):
         stage2_blocking(body)
     if stage >= 3:
         stage3_cavities(body)
+    if stage >= 4:
+        stage4_latches(body)
     if stage >= 2:
         hide_sketches(doc)
     return body

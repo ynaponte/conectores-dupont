@@ -3,7 +3,13 @@
 XZ_Plane sketch: local (x, y) = global (X, Z).
 YZ_Plane sketch: local (x, y) = global (Y, Z).
 """
-from .lib import hide_sketches, pad, pocket, poly_sketch, rect
+import math
+
+import FreeCAD as App
+import Part
+import Sketcher
+
+from .lib import evaluate, hide_sketches, pad, plane, pocket, poly_sketch, rect, sheet_expr, val
 
 # Frequent alias expressions
 Z_CAV_TOP = "floor_t + H_cav"
@@ -142,6 +148,116 @@ def stage3_cavities(body):
     pocket(body, "C3_F_relief_pocket", sk, "W_cav", symmetric=True)
 
 
+def root_fillet_sketch(body, name):
+    """Concave fillet, radius root_fillet, in the lower arm root corner
+    (Y root_len, Z z_arm_bot). Corner -> A (on the arm underside) -> arc -> B
+    (on the root block face) -> corner. Arc center (root_len + r, z_arm_bot - r)."""
+    doc = body.Document
+    sk = body.newObject("Sketcher::SketchObject", name)
+    sk.AttachmentSupport = [(plane(body, "YZ_Plane"), "")]
+    sk.MapMode = "FlatFace"
+    y, z, r = (evaluate(doc, e) for e in ("root_len", "z_arm_bot", "root_fillet"))
+    V = App.Vector
+    g0 = sk.addGeometry(Part.LineSegment(V(y, z, 0), V(y + r, z, 0)))
+    circ = Part.Circle(V(y + r, z - r, 0), V(0, 0, 1), r)
+    g1 = sk.addGeometry(Part.ArcOfCircle(circ, math.pi / 2, math.pi))   # A (pi/2) -> B (pi)
+    g2 = sk.addGeometry(Part.LineSegment(V(y, z - r, 0), V(y, z, 0)))
+    C = Sketcher.Constraint
+    for a, pa, b, pb in ((g0, 2, g1, 1), (g1, 2, g2, 1), (g2, 2, g0, 1)):
+        sk.addConstraint(C("Coincident", a, pa, b, pb))
+    dims = [
+        (C("DistanceX", -1, 1, g0, 1, y), "root_len"),                    # corner
+        (C("DistanceY", -1, 1, g0, 1, z), "z_arm_bot"),
+        (C("DistanceX", -1, 1, g1, 3, y + r), "root_len + root_fillet"),  # arc center
+        (C("DistanceY", -1, 1, g1, 3, z - r), "z_arm_bot - root_fillet"),
+        (C("Radius", g1, r), "root_fillet"),
+        (C("DistanceX", -1, 1, g1, 1, y + r), "root_len + root_fillet"),  # A above the center
+        (C("DistanceY", -1, 1, g1, 2, z - r), "z_arm_bot - root_fillet"), # B level with it
+    ]
+    for c, e in dims:
+        i = sk.addConstraint(c)
+        sk.setExpression("Constraints[%d]" % i, sheet_expr(e))
+    doc.recompute()
+    return sk
+
+
+def stage4_latches(body):
+    """Arm hook, pad ridges, arm root fillet; tongue slits, floor removal,
+    tongue hooks and nail steps."""
+    zt = "z_arm_top"
+    # Arm hook (YZ), width arm_w. The ramp leads (low Y), the catch face is at y_arm_catch.
+    sk = poly_sketch(body, "L4_F_hook", "YZ_Plane", [[
+        ("y_arm_catch - hook_flat - hook_ramp", zt),
+        ("y_arm_catch - hook_flat", zt + " + hook_h"),
+        ("y_arm_catch", zt + " + hook_h"),
+        ("y_arm_catch", zt),
+    ]])
+    pad(body, "L4_F_hook_pad", sk, "arm_w", symmetric=True)
+    # Thumb pad: two ridges.
+    sk = poly_sketch(body, "L4_F_ridges", "YZ_Plane", [
+        rect("pad_start", "pad_start + pad_len", zt, zt + " + pad_h"),
+        rect("pad_start + pad_step", "pad_start + pad_step + pad_len", zt, zt + " + pad_h"),
+    ])
+    pad(body, "L4_F_ridges_pad", sk, "arm_w", symmetric=True)
+    # Arm root fillet (lower corner).
+    sk = root_fillet_sketch(body, "L4_F_root_fillet")
+    pad(body, "L4_F_root_fillet_pad", sk, "arm_w", symmetric=True)
+
+    tongue_features(body, "F", +1)
+
+
+def tongue_features(body, tag, sg):
+    """Slits, floor removal, tongue hooks and nail steps. sg = +1 female, -1 male (Y -> -Y).
+    Shared by female and male: the male values are the female values mirrored in Y."""
+    def y(e):
+        return e if sg > 0 else "-(%s)" % e
+
+    def ys(y0, y1):
+        """Two female Y values -> (low, high) Y on this part."""
+        return (y(y0), y(y1)) if sg > 0 else (y(y1), y(y0))
+
+    def yrect(y0, y1, z0, z1):          # YZ sketch
+        return rect(*ys(y0, y1), z0, z1)
+
+    def xyrect(x0, x1, y0, y1):         # XY sketch
+        return rect(x0, x1, *ys(y0, y1))
+
+    doc = body.Document
+    n = int(round(val(doc, "N")))
+    fl = "floor_t"
+    # Tongue slits: N+1, width pitch - tongue_w, Z 0..floor_t (XY sketch, pocket to +Z).
+    hs = "(pitch - tongue_w)/2"
+    slits = []
+    for k in range(n + 1):
+        xc = "(%d - N/2)*pitch" % k
+        slits.append(xyrect("%s - %s" % (xc, hs), "%s + %s" % (xc, hs), "y_t_root", "y_t_end"))
+    sk = poly_sketch(body, "L4_%s_slits" % tag, "XY_Plane", slits)
+    pocket(body, "L4_%s_slits_pocket" % tag, sk, fl, reverse=True)
+    # Floor removal behind the tongue ends, full cavity width.
+    sk = poly_sketch(body, "L4_%s_floor" % tag, "YZ_Plane", [yrect("y_t_end", "body_len", "0", fl)])
+    pocket(body, "L4_%s_floor_pocket" % tag, sk, "W_cav", symmetric=True)
+    # Tongue hooks: footprint (XY) padded up to the hook top, then the ramp is cut (YZ).
+    hw = "tongue_w/2"
+    feet = []
+    for i in range(n):
+        xc = "(%d - (N - 1)/2)*pitch" % i
+        feet.append(xyrect("%s - %s" % (xc, hw), "%s + %s" % (xc, hw),
+                           "y_t_catch", "y_t_catch + tongue_hook_flat + tongue_ramp"))
+    sk = poly_sketch(body, "L4_%s_thook" % tag, "XY_Plane", feet)
+    pad(body, "L4_%s_thook_pad" % tag, sk, fl + " + tongue_hook_h")
+    top = fl + " + tongue_hook_h"
+    sk = poly_sketch(body, "L4_%s_tramp" % tag, "YZ_Plane", [[
+        (y("y_t_catch + tongue_hook_flat"), top),
+        (y("y_t_catch + tongue_hook_flat + tongue_ramp"), top),
+        (y("y_t_catch + tongue_hook_flat + tongue_ramp"), fl),
+    ]])
+    pocket(body, "L4_%s_tramp_pocket" % tag, sk, "W_cav", symmetric=True)
+    # Nail steps under the tongue ends (slits between the tongues: one cut, cavity width).
+    sk = poly_sketch(body, "L4_%s_nail" % tag, "YZ_Plane",
+                     [yrect("y_t_end - nail_l", "y_t_end", "0", "nail_h")])
+    pocket(body, "L4_%s_nail_pocket" % tag, sk, "W_cav", symmetric=True)
+
+
 def build(doc, stage):
     body = doc.addObject("PartDesign::Body", "Body")
     stage1_sketches(body)
@@ -149,6 +265,8 @@ def build(doc, stage):
         stage2_blocking(body)
     if stage >= 3:
         stage3_cavities(body)
+    if stage >= 4:
+        stage4_latches(body)
     if stage >= 2:
         hide_sketches(doc)
     return body

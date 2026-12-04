@@ -60,10 +60,21 @@ def inner_face(doc, sketch):
     return min((Part.Face(w) for w in ws), key=lambda fc: fc.Area)
 
 
+# Last blocking feature of each part. Its Shape is the Body at the end of stage 2.
+BLOCKING_TIP = {"female": "B2_F_fin_high_pad", "male": "B2_M_socket_pad"}
+
+
+def blocking(doc, part):
+    """Body shape at the end of stage 2 (later stages add the hook and the pad)."""
+    return doc.getObject(BLOCKING_TIP[part]).Shape
+
+
 def stage2(f, m):
     for d in (f, m):
         s = shape(d); assert s.isValid() and len(s.Solids) == 1
-    W = val(f,"W_body"); bf = shape(f).BoundBox; bm = shape(m).BoundBox
+    # Bounding box of the blocking: read at the stage-2 tip, because the stage-4 arm
+    # hook raises the final female ZMax to 8.85.
+    W = val(f,"W_body"); bf = blocking(f, "female").BoundBox; bm = blocking(m, "male").BoundBox
     assert close(bf.XLength, W) and close(bf.YMin, 0) and close(bf.YMax, 21) and close(bf.ZMin, 0) and close(bf.ZMax, 7.95)
     assert close(bm.XLength, val(m,"W_out")) and close(bm.YMin, -21) and close(bm.YMax, 12.5)
     assert close(bm.ZMin, -1.2) and close(bm.ZMax, 9.35)
@@ -108,4 +119,90 @@ def stage3(f, m):
         assert pin - 2*lip - 3*ax >= 3.0
 
 
-STAGES = {1: stage1, 2: stage2, 3: stage3}
+def stage4(f, m):
+    stage3(f, m)
+    sf, sm = shape(f), shape(m)
+    for d, s, sg in ((f,sf,1),(m,sm,-1)):
+        for dz in (0.0, val(d,"clr_z")):                     # Review Focus 3
+            for h in housings(d, sg, dy=0.6, dz=dz):
+                assert s.common(h).Volume > 0.01
+    pulled = sf.copy(); pulled.translate(V(0,0.1,0)); assert pulled.common(sm).Volume < 1e-6
+    pulled = sf.copy(); pulled.translate(V(0,0.5,0)); assert pulled.common(sm).Volume > 0.05
+    p = lambda a: val(f, a)
+    assert p("tongue_hook_h") - p("clr_z") >= 0.35 - 1e-9
+    assert 1.5*p("arm_t")*p("hook_h")/p("hook_dist")**2 <= 0.020
+    assert 1.5*1.0*(p("tongue_hook_h")+0.1)/p("tongue_len")**2 <= 0.020
+    assert p("z_arm_top") + p("hook_h") - p("z_sock_top") >= 0.7 - 1e-9
+    wire_gap = (p("house_h") - p("wire_od"))/2              # Review Focus 4
+    assert p("tongue_hook_h") <= wire_gap + 1e-9
+    print("max wire OD without hook contact:", p("house_h") - 2*p("tongue_hook_h"))
+    assert close(shape(f).BoundBox.ZMax, 8.85)
+    for d, s, sg in ((f,sf,1),(m,sm,-1)):
+        tongues_free(d, s, sg)
+    window_open(m, sm)
+    root_fillet(f, sf)
+
+
+def _box(x0, x1, y0, y1, z0, z1):
+    return Part.makeBox(x1 - x0, y1 - y0, z1 - z0, V(x0, y0, z0))
+
+
+def _empty(s, box, what):
+    v = s.common(box).Volume
+    assert v < 1e-6, "%s not empty: %.6f" % (what, v)
+
+
+def _full(s, box, what):
+    v, full = s.common(box).Volume, box.Volume
+    assert abs(v - full) < 1e-4, "%s not solid: %.6f of %.6f" % (what, v, full)
+
+
+def tongues_free(d, s, sg):
+    """Each tongue is a free beam, held only at its root (values from Params, not sketches).
+
+    sg: +1 female (tongues at +Y), -1 male (tongues at -Y).
+    """
+    q = lambda a: val(d, a)
+    N, pitch, tw = int(round(q("N"))), q("pitch"), q("tongue_w")
+    sw, hw = pitch - tw, q("W_cav")/2
+    fl, hh = q("floor_t"), q("tongue_hook_h")
+    yr, ye, yc = q("y_t_root"), q("y_t_end"), q("y_t_catch")
+    ys = lambda a, b: (min(sg*a, sg*b), max(sg*a, sg*b))   # Y range at the part side
+    part = "female" if sg > 0 else "male"
+    for k in range(N + 1):                                 # slits: open over the full tongue length
+        xc = (k - N/2.0)*pitch
+        _empty(s, _box(xc - sw/2, xc + sw/2, *ys(yr, ye), 0, fl), "%s slit %d" % (part, k))
+        # Hook band: no material joins two hooks, or an outer hook to the cavity wall.
+        x0, x1 = max(xc - sw/2, -hw), min(xc + sw/2, hw)
+        _empty(s, _box(x0, x1, *ys(yr, ye), fl, fl + hh), "%s hook gap %d" % (part, k))
+    # Floor removed behind the tongue ends.
+    _empty(s, _box(-hw, hw, *ys(ye, q("body_len")), 0, fl), "%s floor behind tongues" % part)
+    if sg < 0:                                             # male: recess under the tongues
+        _empty(s, _box(-hw, hw, *ys(yr, q("body_len")), q("z_out_bot"), 0), "male recess")
+    nl, nh, hf = q("nail_l"), q("nail_h"), q("tongue_hook_flat")
+    for i in range(N):
+        xc = (i - (N - 1)/2.0)*pitch
+        tag = "%s tongue %d" % (part, i)
+        _full(s, _box(xc - tw/2, xc + tw/2, *ys(yr, ye - nl), 0, fl), tag)              # beam
+        _full(s, _box(xc - tw/2, xc + tw/2, *ys(yc, yc + hf), fl, fl + hh), tag + " hook")
+        _empty(s, _box(xc - tw/2, xc + tw/2, *ys(ye - nl, ye), 0, nh), tag + " nail step")
+        assert inside(s, V(xc, sg*(yr - 0.1), fl/2)), tag + " root"                    # attached
+
+
+def window_open(m, sm):
+    q = lambda a: val(m, a)
+    hw = (q("arm_w") + q("win_extra"))/2
+    _empty(sm, _box(-hw, hw, q("win_front"), q("win_rear"), q("z_sock_top"), q("z_out_top")), "window")
+
+
+def root_fillet(f, sf):
+    """Concave fillet (radius root_fillet) under the arm root, Y root_len, Z z_arm_bot."""
+    q = lambda a: val(f, a)
+    r, yr, zb = q("root_fillet"), q("root_len"), q("z_arm_bot")
+    yc, zc, u = yr + r, zb - r, 2**-0.5
+    assert inside(sf, V(0, yr + 0.05, zb - 0.05)), "root fillet: corner"
+    assert inside(sf, V(0, yc - (r + 0.05)*u, zc + (r + 0.05)*u)), "root fillet: outside arc"
+    assert not inside(sf, V(0, yc - (r - 0.05)*u, zc + (r - 0.05)*u)), "root fillet: inside arc"
+
+
+STAGES = {1: stage1, 2: stage2, 3: stage3, 4: stage4}
