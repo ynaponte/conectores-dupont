@@ -325,6 +325,8 @@ Add `D5_*` sketches:
 - Pin-1 mark: triangle, side mark_size, height mark_h. Female: on the body top, X center mark_xf, Y from mark_yf. Male: on the socket roof, X center mark_xm, Y from mark_ym.
 - Bed chamfer chamfer_bed on bottom edges (female Z = 0, male Z = z_out_bot), slit edges included. If a chamfer fails, report the edges. Do not skip it silently.
 
+**Latch coupon (user request):** `coupon.build_latch()` makes a short mating pair with `N=2`: the female part at stage 4, and the male part at stage 4 with all material at Y < −3.0 removed. `run.coupons()` also saves `cad/coupon_latch_female.FCStd` and `cad/coupon_latch_male.FCStd`. Checks: each is one valid solid; mated interference is zero; the female moved 0.5 in +Y interferes.
+
 - [ ] **Step 1: Write `checks.stage5`** (start with `stage4(f, m)`)
 
 ```python
@@ -347,11 +349,11 @@ Add `D5_*` sketches:
 
 **Files:** Modify `run.py`, `checks.py`. Create `stl/`, `README.md` (Portuguese).
 
-**Interfaces — Produces:** `run.export()` — build stage 6 for N=4 and N=5, write `stl/dupont_{n}v_{female|male}.stl` and `stl/coupon.stl`, each moved so that ZMin = 0.
+**Interfaces — Produces:** `run.export()` — build stage 6 for N=4 and N=5, write `stl/dupont_{n}v_{female|male}.stl`, `stl/coupon.stl` and `stl/coupon_latch_{female|male}.stl`, each moved so that ZMin = 0.
 
 - [ ] **Step 1: Write `checks.stage6`:** `stage5(f, m)`, then for each exported mesh assert `mesh.isSolid()`, `not mesh.hasNonManifolds()`, and `abs(mesh.BoundBox.ZMin) < 1e-3`. Use linear deflection 0.01 mm.
 - [ ] **Step 2:** Run `run.export()`. Expected: FAIL.
 - [ ] **Step 3:** Write `export()` and `README.md`. README content: parts list, print settings (PLA, 0.4/0.1, floor on bed, no supports, remove ribs), assembly, release, pin-1 order for I2C, and limits (not tested for cycles or pull force; not sealed).
-- [ ] **Step 4:** Run `run.export()`. Expected: PASS for N=4 and N=5; five STL files.
+- [ ] **Step 4:** Run `run.export()`. Expected: PASS for N=4 and N=5; seven STL files.
 - [ ] **Step 5:** Commit. Message: `feat: stage 6 variants and STL export`.
 - [ ] **Step 6: STOP.** Show the four parts. Report the measured bounding boxes. Wait for the user.
