@@ -62,14 +62,15 @@ X = largura (fileira de vias). Y = direção de acoplamento. Z = altura (trava e
 - Lábio frontal de 0,8 mm, avançando 0,45 mm em cima e embaixo, como batente da capinha.
 - Linguetas no piso, uma por via: 2,04 mm de largura (fendas de 0,5), 1,0 de
   espessura, ~10 mm de braço, raiz à frente e ponta atrás. Gancho de 0,6 mm
-  atrás da face traseira da capinha, com folga axial de 0,2. Rebaixo para unha na ponta.
+  atrás da face traseira da capinha, com folga axial de 0,2. Rebaixo para unha na ponta. A face de retenção
+  do gancho é inclinada 8° para a tração puxar a lingueta para dentro (folga axial
+  no topo ~0,12 mm).
 - Trava de acoplamento no topo: braço de 5 × 1,0 mm, raiz junto à face frontal,
   ~16 mm de comprimento. Gancho de 0,9 mm a 9 mm da raiz, rampa na frente e
   face de retenção vertical atrás. Área do polegar entre 12,5 e 16 mm. Vão de
   2,0 mm sob o braço, que também limita o excesso de curso.
-- Abas laterais ao braço, contra enganchamento. Atrás da boca do bocal elas
-  baixam até a face inferior do braço (~1,4 mm abaixo dos ressaltos), para soltar
-  com o polegar.
+- Abas laterais ao braço, contra enganchamento, só até a boca do bocal (12,8 mm).
+  Ao lado da área do polegar não há abas, para não interferirem na soltura.
 - Alívio de tração: laterais prolongadas 4 mm atrás, com entalhes para linha ou
   abraçadeira de 2,5 mm.
 

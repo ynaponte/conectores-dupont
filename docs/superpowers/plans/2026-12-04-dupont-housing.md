@@ -65,7 +65,7 @@ tongue_w=2.04  tongue_len=10.0  tongue_hook_h=0.6  tongue_hook_flat=0.3  tongue_
 body_len=17.0  relief_len=4.0  tie_w=2.6  tie_d=0.6
 arm_w=5.0  arm_t=1.0  arm_gap=2.0  root_len=1.0  arm_free=16.0
 hook_dist=9.0  hook_h=0.9  hook_flat=0.5  hook_ramp=1.7  pad_start=13.5  pad_h=0.4
-fin_gap=0.5  fin_t=1.0  fin_step_y=12.8
+fin_gap=0.5  fin_t=1.0  fin_end_y=12.8  tongue_rake=8 (degrees)
 sock_depth=12.5  sock_floor=1.0  sock_wall=1.2  sock_roof=1.2
 win_front=7.6  win_rear=10.2  win_extra=0.6
 rib_t=0.4  chamfer_bed=0.3  mark_size=1.6  mark_h=0.4
@@ -115,10 +115,10 @@ The numbers in "Geometry" are values for reference. In sketches, use the aliases
 - Arm: X ±arm_w/2, Y root_len to y_arm_end, Z z_arm_bot to z_arm_top.
 - Arm hook, YZ points: (y_arm_catch−hook_flat−hook_ramp, z_arm_top) → (y_arm_catch−hook_flat, z_arm_top+hook_h) → (y_arm_catch, z_arm_top+hook_h) → (y_arm_catch, z_arm_top).
 - Pad: two ridges, pad_h high, 0.8 long, at Y pad_start and pad_start+1.8. Width arm_w.
-- Fins: |X| from fin_half−fin_t to fin_half. Z from H_body to z_arm_top for Y 0 to fin_step_y. Z from H_body to z_arm_bot for Y fin_step_y to body_len (lowered, so that the thumb can press the pad).
+- Fins: |X| from fin_half−fin_t to fin_half. Z from H_body to z_arm_top, Y 0 to fin_end_y. No fin material behind fin_end_y: nothing stands beside the thumb pad.
 - Tongue slits: N+1 slits, width pitch−tongue_w, center X = (k − N/2)·pitch for k = 0..N. Y y_t_root to y_t_end. Z 0 to floor_t.
 - Floor removal: Y y_t_end to body_len, full cavity width, Z 0 to floor_t.
-- Tongue hooks (N), width tongue_w, center X = (i − (N−1)/2)·pitch. YZ points: (y_t_catch, floor_t) → (y_t_catch, floor_t+tongue_hook_h) → (y_t_catch+tongue_hook_flat, floor_t+tongue_hook_h) → (y_t_catch+tongue_hook_flat+tongue_ramp, floor_t).
+- Tongue hooks (N), width tongue_w, center X = (i − (N−1)/2)·pitch. The catch face is raked by tongue_rake so that its top leans toward the housing (d = tongue_hook_h·tan(tongue_rake)). YZ points: (y_t_catch, floor_t) → (y_t_catch−d, floor_t+tongue_hook_h) → (y_t_catch+tongue_hook_flat, floor_t+tongue_hook_h) → (y_t_catch+tongue_hook_flat+tongue_ramp, floor_t).
 - Nail step: under each tongue end, Y y_t_end−0.6 to y_t_end, Z 0 to 0.4, removed.
 - Arm rib: X ±arm_w/2, Y 16.5 to 16.5+rib_t, Z H_body to z_arm_bot.
 
