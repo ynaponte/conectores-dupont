@@ -3,7 +3,7 @@
 XZ_Plane sketch: local (x, y) = global (X, Z).
 YZ_Plane sketch: local (x, y) = global (Y, Z).
 """
-from .lib import hide_sketches, pad, poly_sketch, rect
+from .lib import hide_sketches, pad, pocket, poly_sketch, rect
 
 # Frequent alias expressions
 Z_CAV_TOP = "floor_t + H_cav"
@@ -128,10 +128,27 @@ def stage2_blocking(body):
     pad(body, "B2_F_fin_high_pad", sk, "fin_step_y", reverse=True)
 
 
+def stage3_cavities(body):
+    """Cavity, lip aperture and relief gap. YZ sketches, pockets symmetric in X."""
+    sk = poly_sketch(body, "C3_F_cavity", "YZ_Plane",
+                     [rect("lip_t", "body_len", "floor_t", Z_CAV_TOP)])
+    pocket(body, "C3_F_cavity_pocket", sk, "W_cav", symmetric=True)
+    sk = poly_sketch(body, "C3_F_lip", "YZ_Plane",
+                     [rect("0", "lip_t", "floor_t + lip_in", Z_CAV_TOP + " - lip_in")])
+    pocket(body, "C3_F_lip_pocket", sk, "W_cav", symmetric=True)
+    # Relief gap: everything between the two relief walls, full height.
+    sk = poly_sketch(body, "C3_F_relief", "YZ_Plane",
+                     [rect("body_len", "body_len + relief_len", "0", "H_body")])
+    pocket(body, "C3_F_relief_pocket", sk, "W_cav", symmetric=True)
+
+
 def build(doc, stage):
     body = doc.addObject("PartDesign::Body", "Body")
     stage1_sketches(body)
     if stage >= 2:
         stage2_blocking(body)
+    if stage >= 3:
+        stage3_cavities(body)
+    if stage >= 2:
         hide_sketches(doc)
     return body

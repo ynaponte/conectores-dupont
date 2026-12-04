@@ -105,14 +105,21 @@ def poly_sketch(body, name, plane_role, loops, construction=None):
     return sk
 
 
-def pad(body, name, sketch, length, symmetric=False, reverse=False):
-    """PartDesign Pad of a sketch. length is an alias expression.
+def _check_feature(feat):
+    """Assert that a PartDesign feature recomputed to one valid solid."""
+    name = feat.Name
+    bad = [s for s in feat.State if s in ("Invalid", "Error", "Touched")]
+    assert not bad, "%s: recompute failed, State=%s" % (name, list(feat.State))
+    assert feat.isValid(), "%s: invalid feature" % name
+    shp = feat.Shape
+    assert not shp.isNull(), "%s: null shape" % name
+    assert shp.isValid(), "%s: invalid shape" % name
+    assert len(shp.Solids) == 1, "%s: %d solids" % (name, len(shp.Solids))
 
-    symmetric: the pad goes length/2 to each side of the sketch plane
-    (total length = length).
-    """
+
+def _extrude(body, type_id, name, sketch, length, symmetric, reverse):
     doc = body.Document
-    p = body.newObject("PartDesign::Pad", name)
+    p = body.newObject(type_id, name)
     p.Profile = sketch
     p.Length = evaluate(doc, length)
     p.setExpression("Length", sheet_expr(length))
@@ -121,7 +128,33 @@ def pad(body, name, sketch, length, symmetric=False, reverse=False):
     p.Reversed = reverse
     sketch.Visibility = False
     doc.recompute()
+    _check_feature(p)
     return p
+
+
+def pad(body, name, sketch, length, symmetric=False, reverse=False):
+    """PartDesign Pad of a sketch. length is an alias expression.
+
+    symmetric: the pad goes length/2 to each side of the sketch plane
+    (total length = length).
+    """
+    return _extrude(body, "PartDesign::Pad", name, sketch, length, symmetric, reverse)
+
+
+def pocket(body, name, sketch, length, symmetric=False, reverse=False):
+    """PartDesign Pocket of a sketch. length is an alias expression.
+
+    Without reverse, a pocket cuts against the sketch normal.
+    symmetric: length/2 to each side of the sketch plane (total = length).
+    """
+    return _extrude(body, "PartDesign::Pocket", name, sketch, length, symmetric, reverse)
+
+
+def global_bbox(feat):
+    """Global bounding box of the volume that a pad or pocket adds or removes."""
+    s = feat.AddSubShape.copy()
+    s.Placement = feat.getGlobalPlacement().multiply(s.Placement)
+    return s.BoundBox
 
 
 def hide_sketches(doc):

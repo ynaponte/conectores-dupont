@@ -72,4 +72,40 @@ def stage2(f, m):
     assert inside(shape(f), V(3.5, 15.0, 6.5))
 
 
-STAGES = {1: stage1, 2: stage2}
+def housings(doc, sign, dy=0.0, dz=0.0):
+    """N housing boxes (house_w x house_l x house_h) seated on the lip, floor at Z floor_t.
+
+    sign: +1 female (cavity at +Y), -1 male (cavity at -Y).
+    dy: moves a box away from the lip (dy < 0 goes into the lip). dz: moves a box up.
+    """
+    N, p = val(doc, "N"), val(doc, "pitch")
+    w, l, h = val(doc, "house_w"), val(doc, "house_l"), val(doc, "house_h")
+    y_near = val(doc, "lip_t") + dy                 # distance of the front end from Y = 0
+    y0 = y_near if sign > 0 else -(y_near + l)      # box YMin
+    z0 = val(doc, "floor_t") + dz
+    out = []
+    for i in range(int(round(N))):
+        xc = (i - (N - 1) / 2.0) * p
+        out.append(Part.makeBox(w, l, h, V(xc - w / 2.0, y0, z0)))
+    return out
+
+
+def stage3(f, m):
+    sf, sm = shape(f), shape(m)
+    for s in (sf, sm): assert s.isValid() and len(s.Solids) == 1
+    for d, s, sg in ((f,sf,1),(m,sm,-1)):
+        for h in housings(d, sg):
+            assert s.common(h).Volume < 1e-6
+        for h in housings(d, sg, dy=-0.3):          # into the lip
+            assert s.common(h).Volume > 0.01
+    assert sf.common(sm).Volume < 1e-6              # mated, no interference
+    for i in range(-32, 33):                        # Review Focus 5
+        flipped = sf.copy(); flipped.rotate(V(0,0,4), V(0,1,0), 180); flipped.translate(V(0,0,i*0.25))
+        assert flipped.common(sm).Volume > 1.0, i
+    for pin in (5.5, 6.0, 6.5):                     # Review Focus 2
+        lip, ax = val(f,"lip_t"), val(f,"clr_axial")
+        assert pin - lip <= val(m,"sock_depth") - 3.0
+        assert pin - 2*lip - 3*ax >= 3.0
+
+
+STAGES = {1: stage1, 2: stage2, 3: stage3}
