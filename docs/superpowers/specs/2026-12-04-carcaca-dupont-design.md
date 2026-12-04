@@ -116,8 +116,9 @@ comprimento acoplado.
 - Sob o braço da fêmea e sob as linguetas do macho: uma nervura destacável de
   0,4 mm na ponta livre, para imprimir o vão como ponte, sem suporte do fatiador.
 - Chanfro de 0,3 mm nas arestas da mesa (compensa pé de elefante nas fendas).
-- Corpo de prova antes das peças finais: três folgas de cavidade (0,15 / 0,25 /
-  0,35) e uma lingueta.
+- Corpo de prova antes das peças finais: três folgas laterais de cavidade (0,15 /
+  0,25 / 0,35) com linguetas. A folga em altura fica em 0,25: acima disso a
+  lingueta retém menos que 0,35 mm.
 
 ## Arquivos
 

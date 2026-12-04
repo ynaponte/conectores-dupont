@@ -52,6 +52,7 @@
 - The female part is at Y ≥ 0. The male cavity is at Y < 0. The socket is at Y 0 to 12.5.
 - Sketch on `XZ_Plane`: local (x, y) = global (X, Z). The sketch normal is −Y.
 - Sketch on `YZ_Plane`: local (x, y) = global (Y, Z). The sketch normal is +X.
+- Before you draw, confirm the two plane mappings: put a test point on a sketch on each plane and print its global coordinates. Remove the test sketches.
 - After each pad or pocket, check the bounding box. The pad direction is easy to get wrong.
 
 ## Parameters (`Params` spreadsheet, aliases, mm)
@@ -68,6 +69,8 @@ fin_gap=0.5  fin_t=1.0  fin_step_y=12.8
 sock_depth=12.5  sock_floor=1.0  sock_wall=1.2  sock_roof=1.2
 win_front=7.6  win_rear=10.2  win_extra=0.6
 rib_t=0.4  chamfer_bed=0.3  mark_size=1.6  mark_h=0.4
+pad_len=0.8  pad_step=1.8  nail_l=0.6  nail_h=0.4  root_fillet=0.5  rib_gap=0.5
+mark_yf=13.5  mark_ym=1.0  mark_insf=1.18  mark_insm=1.98
 ```
 
 Derived cells (spreadsheet formulas):
@@ -90,6 +93,13 @@ Derived cells (spreadsheet formulas):
 | z_sock_top | z_arm_top + clr_mate | 8.15 | 8.15 |
 | z_out_top | z_sock_top + sock_roof | 9.35 | 9.35 |
 | W_out | W_body + 2·(clr_mate + sock_wall) | 15.56 | 18.10 |
+| mark_xf | −(W_body/2 − mark_insf) | −5.2 | −6.47 |
+| mark_xm | −(W_out/2 − mark_insm) | −5.8 | −7.07 |
+| arm_rib_y | y_arm_end − 0.5 | 16.5 | 16.5 |
+| t_rib_y | y_t_catch + nail_h | 15.4 | 15.4 |
+| tie_y0 | body_len + 1.0 | 18.0 | 18.0 |
+
+The numbers in "Geometry" are values for reference. In sketches, use the aliases. If a value has no alias, add one and report it.
 
 ## Geometry
 
@@ -168,6 +178,8 @@ Return only: check output, object names created, `FullyConstrained` state of eac
 - `lib.params_sheet(doc, overrides: dict | None)` — create `Params` from `PARAMS` and `DERIVED`.
 - `lib.poly_sketch(body, name: str, plane: str, loops: list[list[tuple[str, str]]], construction: list | None = None)` — each vertex is two spreadsheet expressions. Constrain each vertex from the origin. For a literal `"0"` use point-on-axis. Result: fully constrained.
 - `lib.val(doc, alias: str) -> float`
+- `lib.shape(doc) -> Part.Shape` (shape of `Body`); `lib.inside(shape, vector) -> bool` (`shape.isInside(vector, 1e-6, True)`)
+- `lib.width_x(doc, sketch)`, `lib.zmax(doc, sketch)`, `lib.ymin(doc, sketch)`, `lib.ymax(doc, sketch) -> float` (global bounding box, construction lines excluded)
 - Document names `dupont_{n}v_female` and `dupont_{n}v_male`; body name `Body`.
 
 Stage 1 makes sketches only. Do not make a pad.
@@ -196,6 +208,9 @@ def stage1(f, m):
     assert close(width_x(f, "S1_F_front"), N*2.54 + 0.20 + 2.4)
     assert close(width_x(m, "S1_M_front"), N*2.54 + 0.20 + 2.4 + 2.8)
     assert close(zmax(f, "S1_F_arm"), 8.85)
+    assert close(ymin(f, "S1_F_arm"), 0) and close(ymax(f, "S1_F_arm"), 17)
+    assert close(ymin(m, "S1_M_window"), -0.8) and close(ymax(m, "S1_M_window"), 12.5)
+    assert ymax(m, "S1_M_tongue") <= 1e-3
 ```
 `close(a, b)` is `abs(a-b) < 1e-3`.
 
@@ -302,12 +317,12 @@ Also assert `close(shape(f).BoundBox.ZMax, 8.85)`.
 
 **Files:** Modify `female.py`, `male.py`, `checks.py`, `run.py`. Create `coupon.py`.
 
-**Interfaces — Produces:** `coupon.build(doc, clr)` — female body only (no arm, no fins), `N=2`, `clr_x=clr_z=clr`, with 1, 2 or 3 notches for clr 0.15, 0.25, 0.35. `run.coupons()` saves `cad/coupon.FCStd` with three bodies.
+**Interfaces — Produces:** `coupon.build(doc, clr)` — female body only (no arm, no fins), `N=2`, `clr_x=clr`, `clr_z` unchanged, with 1, 2 or 3 notches for clr 0.15, 0.25, 0.35. `run.coupons()` saves `cad/coupon.FCStd` with three bodies.
 
 Add `D5_*` sketches:
 - Tie notches.
-- Arm rib and tongue rib.
-- Pin-1 mark: triangle, side mark_size, height mark_h. Female: on the body top, X center −5.2, Y 13.5 to 15.1. Male: on the socket roof, X center −5.8, Y 1.0 to 2.6. For other N, keep the same distance from the outer edge.
+- Arm rib (Y from arm_rib_y) and tongue rib (female frame Y from t_rib_y, mirrored on the male).
+- Pin-1 mark: triangle, side mark_size, height mark_h. Female: on the body top, X center mark_xf, Y from mark_yf. Male: on the socket roof, X center mark_xm, Y from mark_ym.
 - Bed chamfer chamfer_bed on bottom edges (female Z = 0, male Z = z_out_bot), slit edges included. If a chamfer fails, report the edges. Do not skip it silently.
 
 - [ ] **Step 1: Write `checks.stage5`** (start with `stage4(f, m)`)
@@ -318,9 +333,9 @@ Add `D5_*` sketches:
     assert inside(shape(m), V(0, -15.6, -0.6))         # tongue rib present
     assert not inside(shape(m), V(val(m,"W_cav")/2 - 0.2, -15.6, -0.6))   # gap rib to wall
     for clr in (0.15, 0.35):                           # Review Focus 1
-        f2, m2 = run.main(stage=4, n=int(val(f,"N")), overrides={"clr_x":clr, "clr_z":clr}, save=False)
+        f2, m2 = run.main(stage=4, n=int(val(f,"N")), overrides={"clr_x":clr}, save=False)   # clr_z stays 0.25
 ```
-`run.main` runs `stage4` on `f2`, `m2`, so a failed overlap raises. With `overrides`, `run.main` adds the suffix `_tmp` to the document names. Close these documents after the check. `inside(s, v)` is `s.isInside(v, 1e-6, True)`.
+`run.main` runs `stage4` on `f2`, `m2`, so a failed overlap raises. With `overrides`, `run.main` adds the suffix `_tmp` to the document names. Close these documents after the check. Import `run` inside `stage5` to prevent a circular import. `clr_z` above 0.25 breaks the 0.35 tongue overlap: do not vary it.
 
 - [ ] **Step 2:** Run stage 5. Expected: FAIL.
 - [ ] **Step 3:** Add the details and the coupon.
