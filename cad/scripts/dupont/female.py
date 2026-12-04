@@ -33,16 +33,9 @@ def root_arm_yz():
 
 
 def fin_yz():
-    """Stepped fin side profile: full height (to z_arm_top) inside the socket,
-    lowered to z_arm_bot from fin_step_y, so that the thumb can press the pad."""
-    return [
-        ("0", "H_body"),
-        ("body_len", "H_body"),
-        ("body_len", "z_arm_bot"),
-        ("fin_step_y", "z_arm_bot"),
-        ("fin_step_y", "z_arm_top"),
-        ("0", "z_arm_top"),
-    ]
+    """Fin side profile: full height (to z_arm_top), it ends at the socket mouth
+    (fin_end_y). No fin beside the thumb pad."""
+    return rect("0", "fin_end_y", "H_body", "z_arm_top")
 
 
 def stage1_sketches(body):
@@ -90,7 +83,7 @@ def stage1_sketches(body):
             ("y_t_end", fl),
             ("y_t_catch + tongue_hook_flat + tongue_ramp", fl),
             ("y_t_catch + tongue_hook_flat", fl + " + tongue_hook_h"),
-            ("y_t_catch", fl + " + tongue_hook_h"),
+            ("y_t_catch - tongue_rake_d", fl + " + tongue_hook_h"),   # raked catch face
             ("y_t_catch", fl),
             ("lip_t", fl),
             ("lip_t", fl + " + lip_in"),
@@ -99,7 +92,7 @@ def stage1_sketches(body):
         rect("0", "lip_t", Z_CAV_TOP + " - lip_in", Z_CAV_TOP),
     ], construction=[housing_yz()])
 
-    # Fin section (YZ, through a fin): stepped fin; body roof and arm (construction).
+    # Fin section (YZ, through a fin): fin to fin_end_y; body roof and arm (construction).
     poly_sketch(body, "S1_F_fin", "YZ_Plane", [fin_yz()], construction=[
         rect("0", "body_len", Z_CAV_TOP, "H_body"),
         root_arm_yz(),
@@ -119,19 +112,14 @@ def stage2_blocking(body):
     sk = poly_sketch(body, "B2_F_arm", "YZ_Plane", [root_arm_yz()])
     pad(body, "B2_F_arm_pad", sk, "arm_w", symmetric=True)
 
-    # Fins (XZ sketches, padded to +Y). Low part to body_len, high part to fin_step_y:
-    # this is the step of S1_F_fin.
+    # Fins (XZ sketch, padded to +Y), full height, to the socket mouth (fin_end_y):
+    # the profile of S1_F_fin.
     xin, xout = "fin_half - fin_t", "fin_half"
-    sk = poly_sketch(body, "B2_F_fin_low", "XZ_Plane", [
-        rect("-(%s)" % xout, "-(%s)" % xin, "H_body", "z_arm_bot"),
-        rect(xin, xout, "H_body", "z_arm_bot"),
+    sk = poly_sketch(body, "B2_F_fin", "XZ_Plane", [
+        rect("-(%s)" % xout, "-(%s)" % xin, "H_body", "z_arm_top"),
+        rect(xin, xout, "H_body", "z_arm_top"),
     ])
-    pad(body, "B2_F_fin_low_pad", sk, "body_len", reverse=True)
-    sk = poly_sketch(body, "B2_F_fin_high", "XZ_Plane", [
-        rect("-(%s)" % xout, "-(%s)" % xin, "z_arm_bot", "z_arm_top"),
-        rect(xin, xout, "z_arm_bot", "z_arm_top"),
-    ])
-    pad(body, "B2_F_fin_high_pad", sk, "fin_step_y", reverse=True)
+    pad(body, "B2_F_fin_pad", sk, "fin_end_y", reverse=True)
 
 
 def stage3_cavities(body):
@@ -236,16 +224,23 @@ def tongue_features(body, tag, sg):
     # Floor removal behind the tongue ends, full cavity width.
     sk = poly_sketch(body, "L4_%s_floor" % tag, "YZ_Plane", [yrect("y_t_end", "body_len", "0", fl)])
     pocket(body, "L4_%s_floor_pocket" % tag, sk, "W_cav", symmetric=True)
-    # Tongue hooks: footprint (XY) padded up to the hook top, then the ramp is cut (YZ).
+    # Tongue hooks: footprint (XY) padded up to the hook top, then the raked catch face
+    # and the ramp are cut (YZ). The catch face top leans tongue_rake_d toward the housing.
     hw = "tongue_w/2"
     feet = []
     for i in range(n):
         xc = "(%d - (N - 1)/2)*pitch" % i
         feet.append(xyrect("%s - %s" % (xc, hw), "%s + %s" % (xc, hw),
-                           "y_t_catch", "y_t_catch + tongue_hook_flat + tongue_ramp"))
+                           "y_t_catch - tongue_rake_d", "y_t_catch + tongue_hook_flat + tongue_ramp"))
     sk = poly_sketch(body, "L4_%s_thook" % tag, "XY_Plane", feet)
     pad(body, "L4_%s_thook_pad" % tag, sk, fl + " + tongue_hook_h")
     top = fl + " + tongue_hook_h"
+    sk = poly_sketch(body, "L4_%s_trake" % tag, "YZ_Plane", [[
+        (y("y_t_catch - tongue_rake_d"), fl),
+        (y("y_t_catch"), fl),
+        (y("y_t_catch - tongue_rake_d"), top),
+    ]])
+    pocket(body, "L4_%s_trake_pocket" % tag, sk, "W_cav", symmetric=True)
     sk = poly_sketch(body, "L4_%s_tramp" % tag, "YZ_Plane", [[
         (y("y_t_catch + tongue_hook_flat"), top),
         (y("y_t_catch + tongue_hook_flat + tongue_ramp"), top),

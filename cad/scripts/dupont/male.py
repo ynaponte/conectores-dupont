@@ -66,7 +66,7 @@ def stage1_sketches(body):
             ("-lip_t", fl + " + lip_in"),
             ("-lip_t", fl),
             ("-y_t_catch", fl),
-            ("-y_t_catch", fl + " + tongue_hook_h"),
+            ("-(y_t_catch - tongue_rake_d)", fl + " + tongue_hook_h"),   # raked catch face
             ("-(y_t_catch + tongue_hook_flat)", fl + " + tongue_hook_h"),
             ("-(y_t_catch + tongue_hook_flat + tongue_ramp)", fl),
             ("-y_t_end", fl),

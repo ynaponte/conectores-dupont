@@ -14,11 +14,12 @@ PARAMS = {
     "wall_side": 1.2, "wall_roof": 1.2, "floor_t": 1.0, "lip_t": 0.8, "lip_in": 0.45,
     "tongue_w": 2.04, "tongue_len": 10.0, "tongue_hook_h": 0.6, "tongue_hook_flat": 0.3,
     "tongue_ramp": 0.9, "tongue_tail": 1.5,
+    "tongue_rake": 8.0,   # degrees: the catch face top leans toward the housing
     "body_len": 17.0, "relief_len": 4.0, "tie_w": 2.6, "tie_d": 0.6,
     "arm_w": 5.0, "arm_t": 1.0, "arm_gap": 2.0, "root_len": 1.0, "arm_free": 16.0,
     "hook_dist": 9.0, "hook_h": 0.9, "hook_flat": 0.5, "hook_ramp": 1.7,
     "pad_start": 13.5, "pad_h": 0.4,
-    "fin_gap": 0.5, "fin_t": 1.0, "fin_step_y": 12.8,
+    "fin_gap": 0.5, "fin_t": 1.0, "fin_end_y": 12.8,
     "sock_depth": 12.5, "sock_floor": 1.0, "sock_wall": 1.2, "sock_roof": 1.2,
     "win_front": 7.6, "win_rear": 10.2, "win_extra": 0.6,
     "rib_t": 0.4, "chamfer_bed": 0.3, "mark_size": 1.6, "mark_h": 0.4,
@@ -39,6 +40,9 @@ DERIVED = [
     ("y_t_catch", "lip_t + house_l + clr_axial"),
     ("y_t_root", "y_t_catch - tongue_len"),
     ("y_t_end", "y_t_catch + tongue_tail"),
+    # Axial lean of the raked tongue catch face. tongue_rake is a plain number in
+    # degrees; "*1deg" makes the angle unit explicit for tan().
+    ("tongue_rake_d", "tongue_hook_h*tan(tongue_rake*1deg)"),
     ("fin_half", "arm_w/2 + fin_gap + fin_t"),
     ("z_out_bot", "-clr_mate - sock_floor"),
     ("z_sock_top", "z_arm_top + clr_mate"),

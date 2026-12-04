@@ -1,4 +1,6 @@
 """Stage checks. f = female document, m = male document."""
+import math
+
 import FreeCAD as App
 import Part
 
@@ -24,8 +26,8 @@ def stage1(f, m):
     assert close(ymin(f, "S1_F_arm"), 0) and close(ymax(f, "S1_F_arm"), 17)
     assert close(ymin(m, "S1_M_window"), -0.8) and close(ymax(m, "S1_M_window"), 12.5)
     assert ymax(m, "S1_M_tongue") <= 1e-3
-    # Stepped fin (lowered behind the socket mouth, under the thumb pad)
-    assert close(ymin(f, "S1_F_fin"), 0) and close(ymax(f, "S1_F_fin"), 17)
+    # Fin ends at the socket mouth (fin_end_y); no fin beside the thumb pad
+    assert close(ymin(f, "S1_F_fin"), 0) and close(ymax(f, "S1_F_fin"), val(f, "fin_end_y"))
     assert close(zmax(f, "S1_F_fin"), 7.95)
     socket_shoulder(f, m)
 
@@ -61,7 +63,7 @@ def inner_face(doc, sketch):
 
 
 # Last blocking feature of each part. Its Shape is the Body at the end of stage 2.
-BLOCKING_TIP = {"female": "B2_F_fin_high_pad", "male": "B2_M_socket_pad"}
+BLOCKING_TIP = {"female": "B2_F_fin_pad", "male": "B2_M_socket_pad"}
 
 
 def blocking(doc, part):
@@ -79,8 +81,8 @@ def stage2(f, m):
     assert close(bm.XLength, val(m,"W_out")) and close(bm.YMin, -21) and close(bm.YMax, 12.5)
     assert close(bm.ZMin, -1.2) and close(bm.ZMax, 9.35)
     assert inside(shape(f), V(3.5, 6.0, 7.5))            # fin, inside the socket
-    assert not inside(shape(f), V(3.5, 15.0, 7.5))       # fin lowered at the pad
-    assert inside(shape(f), V(3.5, 15.0, 6.5))
+    assert not inside(shape(f), V(3.5, 15.0, 7.5))       # no fin beside the pad
+    assert not inside(shape(f), V(3.5, 15.0, 6.5))
 
 
 def housings(doc, sign, dy=0.0, dz=0.0):
@@ -141,6 +143,45 @@ def stage4(f, m):
         tongues_free(d, s, sg)
     window_open(m, sm)
     root_fillet(f, sf)
+    fins_end(f, sf)
+    for d, s, sg in ((f,sf,1),(m,sm,-1)):
+        raked_catch(d, s, sg)
+        for dz in (0.0, val(d,"clr_z")):                     # seated housing, floor and roof
+            for i, h in enumerate(housings(d, sg, dz=dz)):
+                v = s.common(h).Volume
+                assert v < 1e-6, "seated housing %d dz=%.2f interferes: %.6f" % (i, dz, v)
+
+
+def fins_end(f, sf):
+    """No female material beside the thumb pad: the fins end at fin_end_y."""
+    q = lambda a: val(f, a)
+    x0, x1 = q("arm_w")/2 + 0.01, q("fin_half")
+    y0, y1 = q("fin_end_y") + 0.01, q("body_len")
+    z0, z1 = q("H_body") + 0.01, q("z_arm_top") + q("pad_h")
+    for sx in (-1, 1):
+        a, b = sorted((sx*x0, sx*x1))
+        _empty(sf, _box(a, b, y0, y1, z0, z1), "fin beside the pad (x sign %d)" % sx)
+
+
+def raked_catch(d, s, sg):
+    """The tongue catch face leans tongue_rake: its top is d = tongue_hook_h*tan(rake) nearer
+    the housing than its foot. d is computed here in Python, not read from the sheet."""
+    q = lambda a: val(d, a)
+    N, pitch = int(round(q("N"))), q("pitch")
+    fl, hh, yc = q("floor_t"), q("tongue_hook_h"), q("y_t_catch")
+    dd = hh*math.tan(math.radians(q("tongue_rake")))
+    assert close(dd, q("tongue_rake_d")), (dd, q("tongue_rake_d"))
+    part = "female" if sg > 0 else "male"
+    for i in range(N):
+        xc = (i - (N - 1)/2.0)*pitch
+        tag = "%s tongue %d catch" % (part, i)
+        top, foot = fl + hh - 0.05, fl + 0.05
+        # Near the top, the face overhangs toward the housing: material at yc - d/2 ...
+        assert inside(s, V(xc, sg*(yc - dd/2), top)), tag + ": no lean at the top"
+        # ... but at the foot the same Y is in front of the face (void under the overhang).
+        assert not inside(s, V(xc, sg*(yc - dd/2), foot)), tag + ": material at the foot"
+        # Nothing beyond the face top.
+        assert not inside(s, V(xc, sg*(yc - dd - 0.02), top)), tag + ": material beyond the face"
 
 
 def _box(x0, x1, y0, y1, z0, z1):
