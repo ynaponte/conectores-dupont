@@ -333,6 +333,8 @@ Add `D5_*` sketches:
 
 **Latch coupon (user request):** `coupon.build_latch()` makes a short mating pair with `N=4` (with N=2 the fins are wider than the body): the female part at stage 4, and the male part at stage 4 with all material at Y < −3.0 removed. `run.coupons()` also saves `cad/coupon_latch_female.FCStd` and `cad/coupon_latch_male.FCStd`. Checks: each is one valid solid; mated interference is zero; the female moved 0.5 in +Y interferes.
 
+- [ ] **Step 0:** In `checks.stage1`, compute the expected widths from `Params` (N, pitch, clr_x, wall_side, clr_mate, sock_wall), not from literals. Without this, the override test fails.
+
 - [ ] **Step 1: Write `checks.stage5`** (start with `stage4(f, m)`)
 
 ```python
