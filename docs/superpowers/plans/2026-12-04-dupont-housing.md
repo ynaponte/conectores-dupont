@@ -335,6 +335,9 @@ Add `D5_*` sketches:
 
 - [ ] **Step 0:** In `checks.stage1`, compute the expected widths from `Params` (N, pitch, clr_x, wall_side, clr_mate, sock_wall), not from literals. Without this, the override test fails.
 
+- [ ] **Step 0b (check policy):** `run.main` runs earlier checks on the final documents. Make each earlier check stay true, or run it on the tip feature of its own stage. The tongue rib is inside the stage 4 "male recess" empty probe, the bed chamfer changes the "full beam" probes, and the male mark raises ZMax. Do not delete an invariant: add a whole-body bounding box check for each part at stage 5.
+- [ ] **Step 0c (ramp probes):** add point probes 0.05 on each side of the sloped face of the arm hook and of one tongue hook on each part.
+
 - [ ] **Step 1: Write `checks.stage5`** (start with `stage4(f, m)`)
 
 ```python
