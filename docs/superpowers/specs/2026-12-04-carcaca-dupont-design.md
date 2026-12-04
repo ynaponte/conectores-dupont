@@ -65,7 +65,7 @@ X = largura (fileira de vias). Y = direção de acoplamento. Z = altura (trava e
   atrás da face traseira da capinha, com folga axial de 0,2. Rebaixo para unha na ponta.
 - Trava de acoplamento no topo: braço de 5 × 1,0 mm, raiz junto à face frontal,
   ~16 mm de comprimento. Gancho de 0,9 mm a 9 mm da raiz, rampa na frente e
-  face de retenção vertical atrás. Área do polegar entre 12 e 16 mm. Vão de
+  face de retenção vertical atrás. Área do polegar entre 12,5 e 16 mm. Vão de
   2,0 mm sob o braço, que também limita o excesso de curso.
 - Abas laterais ao braço, contra enganchamento.
 - Alívio de tração: laterais prolongadas 4 mm atrás, com entalhes para linha ou
@@ -74,15 +74,17 @@ X = largura (fileira de vias). Y = direção de acoplamento. Z = altura (trava e
 ### Carcaça macho (bocal; recebe os jumpers macho)
 
 - Mesma cavidade, lábio, linguetas e alívio de tração.
-- Bocal de 11,5 mm à frente do lábio, parede 1,2, folga de 0,2 por lado sobre a fêmea.
-  O plugue entra ~6 mm no bocal antes de tocar os pinos.
+- Bocal de 12,5 mm à frente do lábio, parede 1,2, folga de 0,2 por lado sobre a fêmea.
+  O plugue entra ~7 mm no bocal antes de tocar os pinos.
 - Janela no teto para o gancho, com ~2,3 mm de material entre ela e a boca.
 - Fundo plano no nível do bocal; as linguetas ficam 1,2 mm recuadas.
 
 ### Consequências da geometria
 
-- Os dois lábios e a folga afastam as faces das capinhas em ~1,8 mm: dos 6 mm de
-  pino, ~4,2 mm entram no contato.
+- Os dois lábios afastam as faces das capinhas em 1,6 mm: dos 6 mm de pino,
+  ~4,4 mm entram no contato (3,8 mm no pior caso de folgas).
+- Acoplado, o bocal limita o curso das linguetas da fêmea: uma segunda trava dos
+  jumpers. Para remover um jumper, desacople antes.
 - No pior caso (capinha encostada no teto), o gancho da lingueta cobre só
   0,35 mm da face traseira. O corpo de prova precisa confirmar essa retenção.
 
@@ -104,7 +106,7 @@ a vida em ciclos e a força de arrancamento só se confirmam na peça impressa.
 
 ## Tamanho estimado
 
-Largura ~15,6 mm (4 vias) e ~18,1 mm (5 vias); altura ~11 mm; ~41 mm de
+Largura ~15,6 mm (4 vias) e ~18,1 mm (5 vias); altura ~11 mm; ~42 mm de
 comprimento acoplado.
 
 ## Impressão
