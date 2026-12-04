@@ -91,7 +91,8 @@ X = largura (fileira de vias). Y = direção de acoplamento. Z = altura (trava e
 ### Polaridade
 
 O bocal segue o perfil em "T" do plugue (corpo largo embaixo, trava e abas mais
-estreitas em cima), então não entra invertido. Marca em relevo no pino 1 nas duas peças.
+estreitas em cima), então não entra invertido. O ombro interno do bocal é
+inclinado (45° ou mais) para imprimir sem suporte. Marca em relevo no pino 1 nas duas peças.
 
 ## Esforços estimados nas travas (viga em balanço, PLA E ≈ 3,5 GPa)
 

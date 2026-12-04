@@ -98,6 +98,7 @@ Derived cells (spreadsheet formulas):
 | arm_rib_y | y_arm_end − 0.5 | 16.5 | 16.5 |
 | t_rib_y | y_t_catch + nail_h | 15.4 | 15.4 |
 | tie_y0 | body_len + 1.0 | 18.0 | 18.0 |
+| x_sock_top | max(fin_half + clr_mate, W_body/2 + clr_mate − (z_sock_top − H_body − clr_mate)) | 4.2 | 4.85 |
 
 The numbers in "Geometry" are values for reference. In sketches, use the aliases. If a value has no alias, add one and report it.
 
@@ -129,7 +130,7 @@ The numbers in "Geometry" are values for reference. In sketches, use the aliases
 - Under-tongue recess: X ±W_cav/2, Y −body_len to −y_t_root, Z z_out_bot to 0, removed. The relief walls also go down to z_out_bot.
 - Socket outer: X ±W_out/2, Z z_out_bot to z_out_top, Y 0 to sock_depth.
 - Socket inner, lower: X ±(W_body/2+clr_mate), Z −clr_mate to H_body+clr_mate.
-- Socket inner, channel: |X| ≤ fin_half+clr_mate, Z H_body+clr_mate to z_sock_top.
+- Socket inner, upper: no flat shoulder (it would print as an unsupported overhang). One sloped edge, 45° or steeper, goes from (±(W_body/2+clr_mate), H_body+clr_mate) to (±x_sock_top, z_sock_top). The inner profile is one 6-vertex loop.
 - Window: X ±(arm_w+win_extra)/2, Y win_front to win_rear, through the socket roof.
 - Tongue rib (in front of the nail step, it must touch the tongues): Y −15.8 to −15.8+rib_t, Z z_out_bot to 0, X ±(W_cav/2−0.5).
 
@@ -317,7 +318,7 @@ Also assert `close(shape(f).BoundBox.ZMax, 8.85)`.
 
 **Files:** Modify `female.py`, `male.py`, `checks.py`, `run.py`. Create `coupon.py`.
 
-**Interfaces — Produces:** `coupon.build(doc, clr)` — female body only (no arm, no fins), `N=2`, `clr_x=clr`, `clr_z` unchanged, with 1, 2 or 3 notches for clr 0.15, 0.25, 0.35. `run.coupons()` saves `cad/coupon.FCStd` with three bodies.
+**Interfaces — Produces:** `coupon.build(doc, clr)` — female body only (no arm, no fins), `N=5` (the widest roof bridge), `clr_x=clr`, `clr_z` unchanged, with 1, 2 or 3 notches for clr 0.15, 0.25, 0.35. `run.coupons()` saves `cad/coupon.FCStd` with three bodies.
 
 Add `D5_*` sketches:
 - Tie notches.
@@ -325,7 +326,7 @@ Add `D5_*` sketches:
 - Pin-1 mark: triangle, side mark_size, height mark_h. Female: on the body top, X center mark_xf, Y from mark_yf. Male: on the socket roof, X center mark_xm, Y from mark_ym.
 - Bed chamfer chamfer_bed on bottom edges (female Z = 0, male Z = z_out_bot), slit edges included. If a chamfer fails, report the edges. Do not skip it silently.
 
-**Latch coupon (user request):** `coupon.build_latch()` makes a short mating pair with `N=2`: the female part at stage 4, and the male part at stage 4 with all material at Y < −3.0 removed. `run.coupons()` also saves `cad/coupon_latch_female.FCStd` and `cad/coupon_latch_male.FCStd`. Checks: each is one valid solid; mated interference is zero; the female moved 0.5 in +Y interferes.
+**Latch coupon (user request):** `coupon.build_latch()` makes a short mating pair with `N=4` (with N=2 the fins are wider than the body): the female part at stage 4, and the male part at stage 4 with all material at Y < −3.0 removed. `run.coupons()` also saves `cad/coupon_latch_female.FCStd` and `cad/coupon_latch_male.FCStd`. Checks: each is one valid solid; mated interference is zero; the female moved 0.5 in +Y interferes.
 
 - [ ] **Step 1: Write `checks.stage5`** (start with `stage4(f, m)`)
 
