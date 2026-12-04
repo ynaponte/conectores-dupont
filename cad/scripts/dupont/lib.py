@@ -105,6 +105,33 @@ def poly_sketch(body, name, plane_role, loops, construction=None):
     return sk
 
 
+def pad(body, name, sketch, length, symmetric=False, reverse=False):
+    """PartDesign Pad of a sketch. length is an alias expression.
+
+    symmetric: the pad goes length/2 to each side of the sketch plane
+    (total length = length).
+    """
+    doc = body.Document
+    p = body.newObject("PartDesign::Pad", name)
+    p.Profile = sketch
+    p.Length = evaluate(doc, length)
+    p.setExpression("Length", sheet_expr(length))
+    if symmetric:
+        p.SideType = "Symmetric"
+    p.Reversed = reverse
+    sketch.Visibility = False
+    doc.recompute()
+    return p
+
+
+def hide_sketches(doc):
+    """Show the solid Body only (sketches hidden)."""
+    for o in doc.Objects:
+        if o.TypeId.startswith("Sketcher::"):
+            o.Visibility = False
+    doc.getObject("Body").Visibility = True
+
+
 def rect(x0, x1, y0, y1):
     """Rectangle loop from alias expressions."""
     return [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]

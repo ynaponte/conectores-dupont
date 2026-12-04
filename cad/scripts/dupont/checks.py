@@ -2,7 +2,9 @@
 import FreeCAD as App
 import Part
 
-from .lib import edges, val, width_x, zmax, ymin, ymax
+from .lib import edges, inside, shape, val, width_x, zmax, ymin, ymax
+
+V = App.Vector
 
 
 def close(a, b):
@@ -10,7 +12,7 @@ def close(a, b):
 
 
 def stage1(f, m):
-    names = {f: ["S1_F_front","S1_F_arm","S1_F_tongue"], m: ["S1_M_front","S1_M_window","S1_M_tongue"]}
+    names = {f: ["S1_F_front","S1_F_arm","S1_F_tongue","S1_F_fin"], m: ["S1_M_front","S1_M_window","S1_M_tongue"]}
     for doc, ns in names.items():
         for n in ns:
             s = doc.getObject(n); assert s is not None, n
@@ -22,6 +24,9 @@ def stage1(f, m):
     assert close(ymin(f, "S1_F_arm"), 0) and close(ymax(f, "S1_F_arm"), 17)
     assert close(ymin(m, "S1_M_window"), -0.8) and close(ymax(m, "S1_M_window"), 12.5)
     assert ymax(m, "S1_M_tongue") <= 1e-3
+    # Stepped fin (lowered behind the socket mouth, under the thumb pad)
+    assert close(ymin(f, "S1_F_fin"), 0) and close(ymax(f, "S1_F_fin"), 17)
+    assert close(zmax(f, "S1_F_fin"), 7.95)
     socket_shoulder(f, m)
 
 
@@ -55,4 +60,16 @@ def inner_face(doc, sketch):
     return min((Part.Face(w) for w in ws), key=lambda fc: fc.Area)
 
 
-STAGES = {1: stage1}
+def stage2(f, m):
+    for d in (f, m):
+        s = shape(d); assert s.isValid() and len(s.Solids) == 1
+    W = val(f,"W_body"); bf = shape(f).BoundBox; bm = shape(m).BoundBox
+    assert close(bf.XLength, W) and close(bf.YMin, 0) and close(bf.YMax, 21) and close(bf.ZMin, 0) and close(bf.ZMax, 7.95)
+    assert close(bm.XLength, val(m,"W_out")) and close(bm.YMin, -21) and close(bm.YMax, 12.5)
+    assert close(bm.ZMin, -1.2) and close(bm.ZMax, 9.35)
+    assert inside(shape(f), V(3.5, 6.0, 7.5))            # fin, inside the socket
+    assert not inside(shape(f), V(3.5, 15.0, 7.5))       # fin lowered at the pad
+    assert inside(shape(f), V(3.5, 15.0, 6.5))
+
+
+STAGES = {1: stage1, 2: stage2}

@@ -3,7 +3,7 @@
 XZ_Plane sketch: local (x, y) = global (X, Z).
 YZ_Plane sketch: local (x, y) = global (Y, Z).
 """
-from .lib import poly_sketch, rect
+from .lib import hide_sketches, pad, poly_sketch, rect
 
 # Frequent alias expressions
 Z_CAV_TOP = "floor_t + H_cav"
@@ -12,6 +12,31 @@ Z_CAV_TOP = "floor_t + H_cav"
 def housing_yz():
     """The 14 mm housing in its female cavity (construction)."""
     return rect("lip_t", "lip_t + house_l", "floor_t", "floor_t + house_h")
+
+
+def root_arm_yz():
+    """Root block + arm side outline (no hook, no pad), Y 0..y_arm_end."""
+    return [
+        ("0", "H_body"),
+        ("root_len", "H_body"),
+        ("root_len", "z_arm_bot"),
+        ("y_arm_end", "z_arm_bot"),
+        ("y_arm_end", "z_arm_top"),
+        ("0", "z_arm_top"),
+    ]
+
+
+def fin_yz():
+    """Stepped fin side profile: full height (to z_arm_top) inside the socket,
+    lowered to z_arm_bot from fin_step_y, so that the thumb can press the pad."""
+    return [
+        ("0", "H_body"),
+        ("body_len", "H_body"),
+        ("body_len", "z_arm_bot"),
+        ("fin_step_y", "z_arm_bot"),
+        ("fin_step_y", "z_arm_top"),
+        ("0", "z_arm_top"),
+    ]
 
 
 def stage1_sketches(body):
@@ -68,8 +93,45 @@ def stage1_sketches(body):
         rect("0", "lip_t", Z_CAV_TOP + " - lip_in", Z_CAV_TOP),
     ], construction=[housing_yz()])
 
+    # Fin section (YZ, through a fin): stepped fin; body roof and arm (construction).
+    poly_sketch(body, "S1_F_fin", "YZ_Plane", [fin_yz()], construction=[
+        rect("0", "body_len", Z_CAV_TOP, "H_body"),
+        root_arm_yz(),
+    ])
+
+
+def stage2_blocking(body):
+    """Outer volumes only. No cavity, hook, pad, slit or tie notch."""
+    # Body and relief length (solid prisms at stage 2), full width W_body.
+    sk = poly_sketch(body, "B2_F_body", "YZ_Plane", [rect("0", "body_len", "0", "H_body")])
+    pad(body, "B2_F_body_pad", sk, "W_body", symmetric=True)
+    sk = poly_sketch(body, "B2_F_relief", "YZ_Plane",
+                     [rect("body_len", "body_len + relief_len", "0", "H_body")])
+    pad(body, "B2_F_relief_pad", sk, "W_body", symmetric=True)
+
+    # Root block + arm, width arm_w.
+    sk = poly_sketch(body, "B2_F_arm", "YZ_Plane", [root_arm_yz()])
+    pad(body, "B2_F_arm_pad", sk, "arm_w", symmetric=True)
+
+    # Fins (XZ sketches, padded to +Y). Low part to body_len, high part to fin_step_y:
+    # this is the step of S1_F_fin.
+    xin, xout = "fin_half - fin_t", "fin_half"
+    sk = poly_sketch(body, "B2_F_fin_low", "XZ_Plane", [
+        rect("-(%s)" % xout, "-(%s)" % xin, "H_body", "z_arm_bot"),
+        rect(xin, xout, "H_body", "z_arm_bot"),
+    ])
+    pad(body, "B2_F_fin_low_pad", sk, "body_len", reverse=True)
+    sk = poly_sketch(body, "B2_F_fin_high", "XZ_Plane", [
+        rect("-(%s)" % xout, "-(%s)" % xin, "z_arm_bot", "z_arm_top"),
+        rect(xin, xout, "z_arm_bot", "z_arm_top"),
+    ])
+    pad(body, "B2_F_fin_high_pad", sk, "fin_step_y", reverse=True)
+
 
 def build(doc, stage):
     body = doc.addObject("PartDesign::Body", "Body")
     stage1_sketches(body)
+    if stage >= 2:
+        stage2_blocking(body)
+        hide_sketches(doc)
     return body

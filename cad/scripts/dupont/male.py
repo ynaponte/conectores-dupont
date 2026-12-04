@@ -3,7 +3,7 @@
 XZ_Plane sketch: local (x, y) = global (X, Z).
 YZ_Plane sketch: local (x, y) = global (Y, Z).
 """
-from .lib import poly_sketch, rect
+from .lib import hide_sketches, pad, poly_sketch, rect
 
 Z_CAV_TOP = "floor_t + H_cav"
 
@@ -72,7 +72,30 @@ def stage1_sketches(body):
     ], construction=[housing_yz()])
 
 
+def stage2_blocking(body):
+    """Solid prisms only: rear body, relief length, bulkhead, socket.
+    No cavity, lip aperture, socket inner, window, slit or recess."""
+    # Rear body and relief length, width W_body, Z z_out_bot..H_body.
+    sk = poly_sketch(body, "B2_M_rear", "YZ_Plane",
+                     [rect("-body_len", "-lip_t", "z_out_bot", "H_body")])
+    pad(body, "B2_M_rear_pad", sk, "W_body", symmetric=True)
+    sk = poly_sketch(body, "B2_M_relief", "YZ_Plane",
+                     [rect("-(body_len + relief_len)", "-body_len", "z_out_bot", "H_body")])
+    pad(body, "B2_M_relief_pad", sk, "W_body", symmetric=True)
+
+    # Bulkhead and socket, width W_out, Z z_out_bot..z_out_top.
+    sk = poly_sketch(body, "B2_M_bulkhead", "YZ_Plane",
+                     [rect("-lip_t", "0", "z_out_bot", "z_out_top")])
+    pad(body, "B2_M_bulkhead_pad", sk, "W_out", symmetric=True)
+    sk = poly_sketch(body, "B2_M_socket", "YZ_Plane",
+                     [rect("0", "sock_depth", "z_out_bot", "z_out_top")])
+    pad(body, "B2_M_socket_pad", sk, "W_out", symmetric=True)
+
+
 def build(doc, stage):
     body = doc.addObject("PartDesign::Body", "Body")
     stage1_sketches(body)
+    if stage >= 2:
+        stage2_blocking(body)
+        hide_sketches(doc)
     return body
