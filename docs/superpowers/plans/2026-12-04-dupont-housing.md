@@ -115,7 +115,7 @@ The numbers in "Geometry" are values for reference. In sketches, use the aliases
 - Arm: X ±arm_w/2, Y root_len to y_arm_end, Z z_arm_bot to z_arm_top.
 - Arm hook, YZ points: (y_arm_catch−hook_flat−hook_ramp, z_arm_top) → (y_arm_catch−hook_flat, z_arm_top+hook_h) → (y_arm_catch, z_arm_top+hook_h) → (y_arm_catch, z_arm_top).
 - Pad: two ridges, pad_h high, 0.8 long, at Y pad_start and pad_start+1.8. Width arm_w.
-- Fins: |X| from fin_half−fin_t to fin_half. Z from H_body to z_arm_top for Y 0 to fin_step_y. Z to z_arm_top+pad_h for Y fin_step_y to body_len.
+- Fins: |X| from fin_half−fin_t to fin_half. Z from H_body to z_arm_top for Y 0 to fin_step_y. Z from H_body to z_arm_bot for Y fin_step_y to body_len (lowered, so that the thumb can press the pad).
 - Tongue slits: N+1 slits, width pitch−tongue_w, center X = (k − N/2)·pitch for k = 0..N. Y y_t_root to y_t_end. Z 0 to floor_t.
 - Floor removal: Y y_t_end to body_len, full cavity width, Z 0 to floor_t.
 - Tongue hooks (N), width tongue_w, center X = (i − (N−1)/2)·pitch. YZ points: (y_t_catch, floor_t) → (y_t_catch, floor_t+tongue_hook_h) → (y_t_catch+tongue_hook_flat, floor_t+tongue_hook_h) → (y_t_catch+tongue_hook_flat+tongue_ramp, floor_t).
@@ -227,7 +227,9 @@ def stage1(f, m):
 
 **Interfaces — Produces:** `build(doc, stage)` keeps stage 1 sketches and adds `B2_*` sketches and pads.
 
-Blocking is outer volumes only: female body, relief length, root block, arm and fins as plain prisms (fins at z_arm_top). Male rear body, bulkhead and socket as solid prisms. No cavity, hook, slit or window.
+First add the stage 1 sketch `S1_F_fin` (YZ): the stepped fin profile, with the body roof and the arm outline as construction lines. `checks.stage1` asserts that it is fully constrained, with Y 0 to 17 and zmax 7.95.
+
+Blocking is outer volumes only: female body, relief length, root block, arm, and the fins with their step (the step is part of blocking). Male rear body, bulkhead and socket as solid prisms. No cavity, hook, slit or window.
 
 - [ ] **Step 1: Write `checks.stage2`**
 
@@ -239,6 +241,9 @@ def stage2(f, m):
     assert close(bf.XLength, W) and close(bf.YMin, 0) and close(bf.YMax, 21) and close(bf.ZMin, 0) and close(bf.ZMax, 7.95)
     assert close(bm.XLength, val(m,"W_out")) and close(bm.YMin, -21) and close(bm.YMax, 12.5)
     assert close(bm.ZMin, -1.2) and close(bm.ZMax, 9.35)
+    assert inside(shape(f), V(3.5, 6.0, 7.5))            # fin, inside the socket
+    assert not inside(shape(f), V(3.5, 15.0, 7.5))       # fin lowered at the pad
+    assert inside(shape(f), V(3.5, 15.0, 6.5))
 ```
 
 - [ ] **Step 2:** Run stage 2. Expected: FAIL.
@@ -286,7 +291,7 @@ def stage3(f, m):
 
 **Files:** Modify `female.py`, `male.py`, `checks.py`.
 
-Add `L4_*` sketches: arm hook, pad ridges, fin step, window, tongue slits, floor removal, tongue hooks, nail steps. Add a 0.5 mm fillet or 45° chamfer at the arm root (lower corner). If a fillet breaks a check, report it.
+Add `L4_*` sketches: arm hook, pad ridges, window, tongue slits, floor removal, tongue hooks, nail steps. Add a 0.5 mm fillet or 45° chamfer at the arm root (lower corner). If a fillet breaks a check, report it.
 
 - [ ] **Step 1: Write `checks.stage4`** (start with `stage3(f, m)`)
 

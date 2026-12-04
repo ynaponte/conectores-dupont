@@ -67,7 +67,9 @@ X = largura (fileira de vias). Y = direção de acoplamento. Z = altura (trava e
   ~16 mm de comprimento. Gancho de 0,9 mm a 9 mm da raiz, rampa na frente e
   face de retenção vertical atrás. Área do polegar entre 12,5 e 16 mm. Vão de
   2,0 mm sob o braço, que também limita o excesso de curso.
-- Abas laterais ao braço, contra enganchamento.
+- Abas laterais ao braço, contra enganchamento. Atrás da boca do bocal elas
+  baixam até a face inferior do braço (~1,4 mm abaixo dos ressaltos), para soltar
+  com o polegar.
 - Alívio de tração: laterais prolongadas 4 mm atrás, com entalhes para linha ou
   abraçadeira de 2,5 mm.
 
