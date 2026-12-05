@@ -68,7 +68,7 @@ hook_dist=9.0  hook_h=0.9  hook_flat=0.5  hook_ramp=1.7  pad_start=13.5  pad_h=0
 fin_gap=0.5  fin_t=1.0  fin_end_y=12.8  tongue_rake=8 (degrees)
 sock_depth=12.5  sock_floor=1.0  sock_wall=1.2  sock_roof=1.2
 win_front=7.6  win_rear=10.2  win_extra=0.6
-rib_t=0.4  chamfer_bed=0.3  mark_size=1.6  mark_h=0.4
+rib_t=0.5  chamfer_bed=0.3  mark_size=1.6  mark_h=0.4
 pad_len=0.8  pad_step=1.8  nail_l=0.6  nail_h=0.4  root_fillet=0.5  rib_gap=0.5
 mark_yf=13.5  mark_ym=1.0  mark_insf=1.18  mark_insm=1.98
 ```
@@ -97,7 +97,7 @@ Derived cells (spreadsheet formulas):
 | mark_xm | −(W_out/2 − mark_insm) | −5.8 | −7.07 |
 | arm_rib_y | y_arm_end − 0.5 | 16.5 | 16.5 |
 | t_rib_y | y_t_catch + nail_h | 15.4 | 15.4 |
-| tie_y0 | body_len + 1.0 | 18.0 | 18.0 |
+| tie_y0 | body_len + 0.6 | 17.6 | 17.6 |
 | x_sock_top | max(fin_half + clr_mate, W_body/2 + clr_mate − (z_sock_top − H_body − clr_mate)) | 4.2 | 4.85 |
 
 The numbers in "Geometry" are values for reference. In sketches, use the aliases. If a value has no alias, add one and report it.
@@ -110,7 +110,7 @@ The numbers in "Geometry" are values for reference. In sketches, use the aliases
 - Cavity: X ±W_cav/2, Z floor_t to floor_t+H_cav, Y lip_t to body_len.
 - Lip aperture, Y 0 to lip_t: X ±W_cav/2, Z floor_t+lip_in to floor_t+H_cav−lip_in.
 - Relief walls: Y body_len to body_len+relief_len, X from ±W_cav/2 to ±W_body/2, Z 0 to H_body.
-- Tie notches: in each relief wall, top and bottom, depth tie_d, width tie_w, Y 18.0 to 20.6.
+- Tie notches: in each relief wall, top and bottom, depth tie_d, width tie_w, Y 17.6 to 20.2.
 - Root block: X ±arm_w/2, Y 0 to root_len, Z H_body to z_arm_top.
 - Arm: X ±arm_w/2, Y root_len to y_arm_end, Z z_arm_bot to z_arm_top.
 - Arm hook, YZ points: (y_arm_catch−hook_flat−hook_ramp, z_arm_top) → (y_arm_catch−hook_flat, z_arm_top+hook_h) → (y_arm_catch, z_arm_top+hook_h) → (y_arm_catch, z_arm_top).
