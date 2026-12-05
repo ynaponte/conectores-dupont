@@ -22,7 +22,8 @@ PARAMS = {
     "fin_gap": 0.5, "fin_t": 1.0, "fin_end_y": 12.8,
     "sock_depth": 12.5, "sock_floor": 1.0, "sock_wall": 1.2, "sock_roof": 1.2,
     "win_front": 7.6, "win_rear": 10.2, "win_extra": 0.6,
-    "rib_t": 0.4, "chamfer_bed": 0.3, "mark_size": 1.6, "mark_h": 0.4,
+    "rib_t": 0.5,   # controller ruling (Task 5 fix): a 0.4 rib is one nozzle line
+    "chamfer_bed": 0.3, "mark_size": 1.6, "mark_h": 0.4,
     "pad_len": 0.8, "pad_step": 1.8, "nail_l": 0.6, "nail_h": 0.4,
     "root_fillet": 0.5, "rib_gap": 0.5,
     "mark_yf": 13.5, "mark_ym": 1.0, "mark_insf": 1.18, "mark_insm": 1.98,
@@ -54,7 +55,8 @@ DERIVED = [
     ("mark_xm", "-(W_out/2 - mark_insm)"),
     ("arm_rib_y", "y_arm_end - 0.5"),
     ("t_rib_y", "y_t_catch + nail_h"),
-    ("tie_y0", "body_len + 1.0"),
+    # Controller ruling (Task 5 fix): notch Y 17.6..20.2, strip behind it 0.8 long.
+    ("tie_y0", "body_len + 0.6"),
     # Pin-1 mark: equilateral triangle, side mark_size; its length along Y.
     ("mark_len", "mark_size*sqrt(3)/2"),
 ]

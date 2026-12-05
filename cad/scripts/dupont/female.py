@@ -303,28 +303,30 @@ def bed_chamfer(body, tag, zbed, sg):
     """Chamfer chamfer_bed on the edges in the bed plane Z = zbed (outer edges, slit,
     recess, relief and tie-notch edges), on the current tip.
 
-    Behind each bottom tie notch the relief wall keeps a bed strip only
-    body_len + relief_len - (tie_y0 + tie_w) = 0.4 long. Two 0.3 chamfers (notch side and
-    rear end) do not fit in it and the chamfer of all edges fails. Then the rear-end edges
-    of these strips (Y = +-(body_len + relief_len)) are left out, and this is printed."""
+    Left out by design (controller ruling): both Y-end edges of the relief-wall strip behind
+    each bottom tie notch (Y tie_y0 + tie_w and Y body_len + relief_len, mirrored on the
+    male). Chamfered there, the strip would stand on a small free foot; unchamfered, it keeps
+    its full length on the bed. Its two side edges are chamfered. If the chamfer of the
+    remaining edges fails, the edges are reported."""
     doc = body.Document
     tip = body.Tip.Shape
     z, size = evaluate(doc, zbed), evaluate(doc, "chamfer_bed")
     names = bed_edges(tip, z)
     assert names, "no bed edges at Z=%.3f" % z
     box = lambda n: tip.getElement(n).BoundBox
-    if not _chamfer_ok(tip, [tip.getElement(n) for n in names], size):
-        y_rear = sg*evaluate(doc, "body_len + relief_len")
-        rear = lambda n: abs(box(n).YMin - y_rear) < 1e-6 and abs(box(n).YMax - y_rear) < 1e-6
-        skip = [n for n in names if rear(n)]
-        names = [n for n in names if not rear(n)]
-        print("bed chamfer %s: the %d bed edges fail together; left out %d rear-end edges "
-              "(Y=%.2f, X ranges %s) of the strips behind the tie notches"
-              % (tag, len(names) + len(skip), len(skip), y_rear,
-                 [(round(box(n).XMin, 2), round(box(n).XMax, 2)) for n in skip]))
-        assert _chamfer_ok(tip, [tip.getElement(n) for n in names], size), \
-            "bed chamfer %s fails on the edges (center x, y) %s" % (
-                tag, [(round(box(n).Center.x, 2), round(box(n).Center.y, 2)) for n in names])
+    x0, x1 = evaluate(doc, "W_cav/2"), evaluate(doc, "W_body/2")
+    ends = [sg*evaluate(doc, "tie_y0 + tie_w"), sg*evaluate(doc, "body_len + relief_len")]
+
+    def strip_end(n):
+        b = box(n)
+        return (any(abs(b.YMin - y) < 1e-6 and abs(b.YMax - y) < 1e-6 for y in ends)
+                and x0 - 1e-6 <= abs(b.Center.x) <= x1 + 1e-6)
+    skip = [n for n in names if strip_end(n)]
+    names = [n for n in names if not strip_end(n)]
+    assert len(skip) == 4, "bed chamfer %s: %d strip-end edges, expected 4" % (tag, len(skip))
+    assert _chamfer_ok(tip, [tip.getElement(n) for n in names], size), \
+        "bed chamfer %s fails on the edges (center x, y) %s" % (
+            tag, [(round(box(n).Center.x, 2), round(box(n).Center.y, 2)) for n in names])
     return chamfer(body, "D5_%s_chamfer" % tag, names, "chamfer_bed")
 
 

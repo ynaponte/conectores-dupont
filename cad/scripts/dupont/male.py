@@ -132,7 +132,7 @@ def stage4_latches(body):
 
 def stage5_details(body):
     """Tie notches, pin-1 mark, bed chamfer, then the tongue rib. The rib is padded after
-    the chamfer: its 0.4 (rib_t) bed face cannot take two 0.3 chamfers."""
+    the chamfer: its rib_t (0.5) bed face cannot take two chamfer_bed (0.3) chamfers."""
     tie_notches(body, "M", -1)
     pin_mark(body, "M", -1)
     bed_chamfer(body, "M", "z_out_bot", -1)

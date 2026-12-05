@@ -221,8 +221,10 @@ def tongues_free(d, s, sg):
         _empty(s, _box(x0, x1, *ys(yr, ye), fl, fl + hh), "%s hook gap %d" % (part, k))
     # Floor removed behind the tongue ends.
     _empty(s, _box(-hw, hw, *ys(ye, q("body_len")), 0, fl), "%s floor behind tongues" % part)
-    if sg < 0:                                             # male: recess under the tongues
-        # Empty except the stage-5 tongue rib (Y t_rib_y..+rib_t, |X| <= W_cav/2 - rib_gap).
+    if sg < 0 and not has_tongue_rib(d):                   # male: recess under the tongues
+        _empty(s, _box(-hw, hw, *ys(yr, q("body_len")), q("z_out_bot"), 0), "male recess")
+    elif sg < 0:
+        # Stage 5: empty except the tongue rib (Y t_rib_y..+rib_t, |X| <= W_cav/2 - rib_gap).
         zb, r0, r1 = q("z_out_bot"), q("t_rib_y"), q("t_rib_y") + q("rib_t")
         _empty(s, _box(-hw, hw, *ys(yr, r0), zb, 0), "male recess (front of rib)")
         _empty(s, _box(-hw, hw, *ys(r1, q("body_len")), zb, 0), "male recess (behind rib)")
@@ -243,6 +245,14 @@ def tongues_free(d, s, sg):
         _full(s, _box(xc - tw/2, xc + tw/2, *ys(yc, yc + hf), fl, fl + hh), tag + " hook")
         _empty(s, _box(xc - tw/2, xc + tw/2, *ys(ye - nl, ye), 0, nh), tag + " nail step")
         assert inside(s, V(xc, sg*(yr - 0.1), fl/2)), tag + " root"                    # attached
+
+
+TONGUE_RIB = "D5_M_tongue_rib_pad"
+
+
+def has_tongue_rib(d):
+    """The male tongue rib feature exists (stage 5)."""
+    return any(o.Name == TONGUE_RIB for o in d.Objects)
 
 
 def bed_cb(d, sg):
@@ -305,7 +315,8 @@ def stage5(f, m):
     assert inside(shape(m), V(0, -15.6, -0.6))         # tongue rib present
     assert not inside(shape(m), V(val(m,"W_cav")/2 - 0.2, -15.6, -0.6))   # gap rib to wall
     for clr in (0.15, 0.35):                           # Review Focus 1
-        f2, m2 = run.main(stage=4, n=int(val(f,"N")), overrides={"clr_x":clr}, save=False)   # clr_z stays 0.25
+        f2, m2 = run.main(stage=4, n=int(val(f,"N")), overrides={"clr_x":clr}, save=False,
+                          suffix="_chk")   # clr_z stays 0.25; "_chk": the caller may be a "_tmp" run
         for d in (f2, m2):
             App.closeDocument(d.Name)
     whole_bbox(f, sf, "female")
@@ -316,6 +327,7 @@ def stage5(f, m):
         tie_notches(d, s, sg)
         pin_mark(d, s, sg)
         bed_chamfer(d, s, sg, allowed=([tongue_rib_box(d)] if sg < 0 else []) + rear_strip_ends(d, sg))
+        rear_strip_footprint(d, s, sg)
     arm_rib(f, sf)
     tongue_rib(m, sm)
     for d, s, zb in ((f, sf, 0.0), (m, sm, val(m, "z_out_bot"))):
@@ -399,6 +411,10 @@ def pin_mark(d, s, sg):
         assert inside(s, V(xc + sx*(a/2 - 0.1), yb, z0 + h/2)), "%s mark: base side" % part
 
 
+# Thinnest breakaway rib: wider than one 0.4 nozzle line, so the slicer keeps it.
+MIN_RIB_T = 0.5
+
+
 def tongue_rib_box(m):
     q = lambda a: val(m, a)
     xr = q("W_cav")/2 - q("rib_gap")
@@ -408,6 +424,7 @@ def tongue_rib_box(m):
 def arm_rib(f, sf):
     """Arm rib: X +-arm_w/2, Y arm_rib_y..+rib_t, Z H_body..z_arm_bot; it joins the arm end."""
     q = lambda a: val(f, a)
+    assert q("rib_t") >= MIN_RIB_T - 1e-9, "rib_t %.2f: a one-line rib can be dropped" % q("rib_t")
     y0, y1 = q("arm_rib_y"), q("arm_rib_y") + q("rib_t")
     hw, zb, zt = q("arm_w")/2, q("H_body"), q("z_arm_bot")
     _full(sf, _box(-hw, hw, y0, y1, zb, zt), "arm rib")
@@ -421,6 +438,7 @@ def arm_rib(f, sf):
 def tongue_rib(m, sm):
     """Male tongue rib: full box, touches each tongue from below, void in front and behind."""
     q = lambda a: val(m, a)
+    assert q("rib_t") >= MIN_RIB_T - 1e-9, "rib_t %.2f: a one-line rib can be dropped" % q("rib_t")
     _full(sm, tongue_rib_box(m), "tongue rib")
     y0, y1 = -(q("t_rib_y") + q("rib_t")), -q("t_rib_y")
     ym, zm = (y0 + y1)/2, q("z_out_bot")/2
@@ -430,8 +448,9 @@ def tongue_rib(m, sm):
     for i in range(N):
         xc = (i - (N - 1)/2.0)*p
         assert inside(sm, V(xc, ym, 0.05)) and inside(sm, V(xc, ym, -0.05)), "tongue rib: tongue %d" % i
-    # The rib is in front of the nail step and does not reach it.
-    assert -(q("y_t_end") - q("nail_l")) < y0, "tongue rib reaches the nail step"
+    # The rib is in front of the nail step; with rib_t = 0.5 its rear face is flush with
+    # the nail step front (Y -(y_t_end - nail_l)), so it may touch but not enter it.
+    assert -(q("y_t_end") - q("nail_l")) <= y0 + 1e-9, "tongue rib enters the nail step"
 
 
 def _nz(face):
@@ -446,15 +465,42 @@ def _bb_has(bb, p, tol=1e-4):
 
 
 def rear_strip_ends(d, sg):
-    """Boxes around the rear-end bed edges of the 0.4 relief-wall strips behind the bottom
-    tie notches (Y = +-(body_len + relief_len)). Two 0.3 chamfers do not fit in a 0.4
-    strip, so the build leaves these edges out (and prints them)."""
+    """Boxes around the two Y-end bed edges (notch side Y tie_y0 + tie_w and rear end
+    Y body_len + relief_len, mirrored on the male) of the relief-wall strips behind the
+    bottom tie notches. The build leaves these edges unchamfered so that the strip keeps
+    its full length on the bed (no small free foot)."""
     q = lambda a: val(d, a)
-    y = sg*(q("body_len") + q("relief_len"))
     zb = 0.0 if sg > 0 else q("z_out_bot")
     x0, x1 = q("W_cav")/2, q("W_body")/2
-    return [_box(a - 1e-3, b + 1e-3, y - 1e-3, y + 1e-3, zb - 1e-3, zb + 1e-3)
-            for a, b in ((x0, x1), (-x1, -x0))]
+    out = []
+    for y in (sg*(q("tie_y0") + q("tie_w")), sg*(q("body_len") + q("relief_len"))):
+        out += [_box(a - 1e-3, b + 1e-3, y - 1e-3, y + 1e-3, zb - 1e-3, zb + 1e-3)
+                for a, b in ((x0, x1), (-x1, -x0))]
+    return out
+
+
+# Minimum bed footprint (X, Y) of each relief-wall strip behind a bottom tie notch.
+MIN_STRIP = (0.6, 0.8)
+
+
+def rear_strip_footprint(d, s, sg, name=""):
+    """The bed face of each strip behind a bottom tie notch (X W_cav/2..W_body/2,
+    Y tie_y0 + tie_w..body_len + relief_len, mirrored on the male, at the bed Z) is one
+    face at least MIN_STRIP in X and Y."""
+    q = lambda a: val(d, a)
+    zb = 0.0 if sg > 0 else q("z_out_bot")
+    x0, x1 = q("W_cav")/2, q("W_body")/2
+    ya, yb = sorted((sg*(q("tie_y0") + q("tie_w")), sg*(q("body_len") + q("relief_len"))))
+    part = name or ("female" if sg > 0 else "male")
+    for sx in (-1, 1):
+        a, b = sorted((sx*x0, sx*x1))
+        fs = [fc for fc in s.Faces if close(fc.BoundBox.ZMin, zb) and close(fc.BoundBox.ZMax, zb)
+              and a - 1e-6 <= fc.BoundBox.Center.x <= b + 1e-6 and ya - 1e-6 <= fc.BoundBox.Center.y <= yb + 1e-6]
+        assert len(fs) == 1, "%s rear strip x%+d: %d bed faces" % (part, sx, len(fs))
+        bb = fs[0].BoundBox
+        assert bb.XLength >= MIN_STRIP[0] - 1e-3 and bb.YLength >= MIN_STRIP[1] - 1e-3, \
+            "%s rear strip x%+d bed footprint %.3f x %.3f < %.1f x %.1f" % (
+                part, sx, bb.XLength, bb.YLength, MIN_STRIP[0], MIN_STRIP[1])
 
 
 def bed_chamfer(d, s, sg, allowed=()):
@@ -641,6 +687,7 @@ def coupon(doc):
             tie_notches(doc, s, 1)
             pin_mark(doc, s, 1)
             bed_chamfer(doc, s, 1, allowed=rear_strip_ends(doc, 1))
+            rear_strip_footprint(doc, s, 1, name)
             # No arm, root block or fin: nothing above the body top except the mark.
             hb, yr = q("H_body"), q("body_len") + q("relief_len")
             for x0, x1 in ((-q("W_body")/2, q("mark_xf") - q("mark_size")/2),
@@ -691,6 +738,7 @@ def latch(f, m):
     window_open(m, sm)
     for d, pre in ((f, "D5_"), (m, "D5_"), (m, "K5_")):
         sketches_constrained(d, pre)
+    rear_strip_footprint(f, sf, 1, "latch female")
     printable(sf, 0.0, "latch female")
     printable(sm, val(m, "z_out_bot"), "latch male")
     print("latch coupon: mated common 0, pulled 0.5 common %.3f" % v5)
