@@ -9,7 +9,8 @@ import FreeCAD as App
 import Part
 import Sketcher
 
-from .lib import evaluate, hide_sketches, pad, plane, pocket, poly_sketch, rect, sheet_expr, val
+from .lib import (bed_edges, chamfer, evaluate, hide_sketches, oname, pad, plane, pocket,
+                  poly_sketch, rect, sheet_expr, val)
 
 # Frequent alias expressions
 Z_CAV_TOP = "floor_t + H_cav"
@@ -99,14 +100,17 @@ def stage1_sketches(body):
     ])
 
 
-def stage2_blocking(body):
-    """Outer volumes only. No cavity, hook, pad, slit or tie notch."""
+def stage2_blocking(body, arm=True):
+    """Outer volumes only. No cavity, hook, pad, slit or tie notch.
+    arm=False (tolerance coupon): no root block, arm or fins."""
     # Body and relief length (solid prisms at stage 2), full width W_body.
     sk = poly_sketch(body, "B2_F_body", "YZ_Plane", [rect("0", "body_len", "0", "H_body")])
     pad(body, "B2_F_body_pad", sk, "W_body", symmetric=True)
     sk = poly_sketch(body, "B2_F_relief", "YZ_Plane",
                      [rect("body_len", "body_len + relief_len", "0", "H_body")])
     pad(body, "B2_F_relief_pad", sk, "W_body", symmetric=True)
+    if not arm:
+        return
 
     # Root block + arm, width arm_w.
     sk = poly_sketch(body, "B2_F_arm", "YZ_Plane", [root_arm_yz()])
@@ -141,7 +145,7 @@ def root_fillet_sketch(body, name):
     (Y root_len, Z z_arm_bot). Corner -> A (on the arm underside) -> arc -> B
     (on the root block face) -> corner. Arc center (root_len + r, z_arm_bot - r)."""
     doc = body.Document
-    sk = body.newObject("Sketcher::SketchObject", name)
+    sk = body.newObject("Sketcher::SketchObject", oname(name))
     sk.AttachmentSupport = [(plane(body, "YZ_Plane"), "")]
     sk.MapMode = "FlatFace"
     y, z, r = (evaluate(doc, e) for e in ("root_len", "z_arm_bot", "root_fillet"))
@@ -169,9 +173,12 @@ def root_fillet_sketch(body, name):
     return sk
 
 
-def stage4_latches(body):
+def stage4_latches(body, arm=True):
     """Arm hook, pad ridges, arm root fillet; tongue slits, floor removal,
-    tongue hooks and nail steps."""
+    tongue hooks and nail steps. arm=False: tongue features only."""
+    if not arm:
+        tongue_features(body, "F", +1)
+        return
     zt = "z_arm_top"
     # Arm hook (YZ), width arm_w. The ramp leads (low Y), the catch face is at y_arm_catch.
     sk = poly_sketch(body, "L4_F_hook", "YZ_Plane", [[
@@ -253,15 +260,99 @@ def tongue_features(body, tag, sg):
     pocket(body, "L4_%s_nail_pocket" % tag, sk, "W_cav", symmetric=True)
 
 
-def build(doc, stage):
-    body = doc.addObject("PartDesign::Body", "Body")
-    stage1_sketches(body)
+def tie_notches(body, tag, sg):
+    """Cable-tie notches, top and bottom of each relief wall: depth tie_d, Y tie_y0..+tie_w
+    (female frame, mirrored on the male). One YZ sketch, pocket through W_body (the relief
+    gap between the walls is already empty)."""
+    def ys(y0, y1):
+        return (y0, y1) if sg > 0 else ("-(%s)" % y1, "-(%s)" % y0)
+    zb = "0" if sg > 0 else "z_out_bot"
+    y0, y1 = ys("tie_y0", "tie_y0 + tie_w")
+    sk = poly_sketch(body, "D5_%s_tie" % tag, "YZ_Plane", [
+        rect(y0, y1, zb, "tie_d" if sg > 0 else "z_out_bot + tie_d"),
+        rect(y0, y1, "H_body - tie_d", "H_body"),
+    ])
+    pocket(body, "D5_%s_tie_pocket" % tag, sk, "W_body", symmetric=True)
+
+
+def pin_mark(body, tag, sg):
+    """Pin-1 mark: equilateral triangle (side mark_size, length mark_len along Y), padded
+    mark_h up from the top. Female: on the body top (Z H_body), X center mark_xf, apex at
+    Y mark_yf, base at mark_yf + mark_len (it points to -Y, to the male). Male: on the
+    socket roof (Z z_out_top), X center mark_xm, base at Y mark_ym, apex at mark_ym +
+    mark_len (it points to +Y, to the socket mouth)."""
+    if sg > 0:
+        x, y, z = "mark_xf", "mark_yf", "H_body"
+        tri = [(x, y), ("%s + mark_size/2" % x, "%s + mark_len" % y), ("%s - mark_size/2" % x, "%s + mark_len" % y)]
+    else:
+        x, y, z = "mark_xm", "mark_ym", "z_out_top"
+        tri = [("%s - mark_size/2" % x, y), ("%s + mark_size/2" % x, y), (x, "%s + mark_len" % y)]
+    sk = poly_sketch(body, "D5_%s_mark" % tag, "XY_Plane", [tri], offset=z)
+    pad(body, "D5_%s_mark_pad" % tag, sk, "mark_h")
+
+
+def _chamfer_ok(shp, edges, size):
+    try:
+        r = shp.makeChamfer(size, edges)
+    except Exception:
+        return False
+    return r.isValid() and len(r.Solids) == 1
+
+
+def bed_chamfer(body, tag, zbed, sg):
+    """Chamfer chamfer_bed on the edges in the bed plane Z = zbed (outer edges, slit,
+    recess, relief and tie-notch edges), on the current tip.
+
+    Behind each bottom tie notch the relief wall keeps a bed strip only
+    body_len + relief_len - (tie_y0 + tie_w) = 0.4 long. Two 0.3 chamfers (notch side and
+    rear end) do not fit in it and the chamfer of all edges fails. Then the rear-end edges
+    of these strips (Y = +-(body_len + relief_len)) are left out, and this is printed."""
+    doc = body.Document
+    tip = body.Tip.Shape
+    z, size = evaluate(doc, zbed), evaluate(doc, "chamfer_bed")
+    names = bed_edges(tip, z)
+    assert names, "no bed edges at Z=%.3f" % z
+    box = lambda n: tip.getElement(n).BoundBox
+    if not _chamfer_ok(tip, [tip.getElement(n) for n in names], size):
+        y_rear = sg*evaluate(doc, "body_len + relief_len")
+        rear = lambda n: abs(box(n).YMin - y_rear) < 1e-6 and abs(box(n).YMax - y_rear) < 1e-6
+        skip = [n for n in names if rear(n)]
+        names = [n for n in names if not rear(n)]
+        print("bed chamfer %s: the %d bed edges fail together; left out %d rear-end edges "
+              "(Y=%.2f, X ranges %s) of the strips behind the tie notches"
+              % (tag, len(names) + len(skip), len(skip), y_rear,
+                 [(round(box(n).XMin, 2), round(box(n).XMax, 2)) for n in skip]))
+        assert _chamfer_ok(tip, [tip.getElement(n) for n in names], size), \
+            "bed chamfer %s fails on the edges (center x, y) %s" % (
+                tag, [(round(box(n).Center.x, 2), round(box(n).Center.y, 2)) for n in names])
+    return chamfer(body, "D5_%s_chamfer" % tag, names, "chamfer_bed")
+
+
+def stage5_details(body, arm=True):
+    """Tie notches, arm rib, pin-1 mark, bed chamfer. arm=False: no arm rib."""
+    tie_notches(body, "F", +1)
+    if arm:
+        sk = poly_sketch(body, "D5_F_arm_rib", "YZ_Plane",
+                         [rect("arm_rib_y", "arm_rib_y + rib_t", "H_body", "z_arm_bot")])
+        pad(body, "D5_F_arm_rib_pad", sk, "arm_w", symmetric=True)
+    pin_mark(body, "F", +1)
+    bed_chamfer(body, "F", "0", +1)
+
+
+def build(doc, stage, arm=True):
+    """arm=False (tolerance coupon): female body only, no layout sketches, root block,
+    arm, fins, arm hook, thumb pad, root fillet or arm rib."""
+    body = doc.addObject("PartDesign::Body", oname("Body"))
+    if arm:
+        stage1_sketches(body)
     if stage >= 2:
-        stage2_blocking(body)
+        stage2_blocking(body, arm)
     if stage >= 3:
         stage3_cavities(body)
     if stage >= 4:
-        stage4_latches(body)
+        stage4_latches(body, arm)
+    if stage >= 5:
+        stage5_details(body, arm)
     if stage >= 2:
         hide_sketches(doc)
     return body

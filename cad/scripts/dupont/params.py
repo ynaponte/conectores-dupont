@@ -55,4 +55,16 @@ DERIVED = [
     ("arm_rib_y", "y_arm_end - 0.5"),
     ("t_rib_y", "y_t_catch + nail_h"),
     ("tie_y0", "body_len + 1.0"),
+    # Pin-1 mark: equilateral triangle, side mark_size; its length along Y.
+    ("mark_len", "mark_size*sqrt(3)/2"),
 ]
+
+# Coupon-only values (Task 5). They are added only to the coupon Params sheets.
+COUPON_PARAMS = {
+    "cpn_gap": 6.0,          # X gap between the tolerance coupon bodies in coupon.FCStd
+    "cpn_notch_w": 0.8,      # ID notch: length along Y
+    "cpn_notch_d": 0.6,      # ID notch: depth into the +X wall top (X and Z)
+    "cpn_notch_step": 1.6,   # ID notch: Y pitch
+    "cpn_notch_y0": 2.0,     # ID notch: Y of the first notch
+    "latch_cut": 3.0,        # latch coupon: male material at Y < -latch_cut is removed
+}

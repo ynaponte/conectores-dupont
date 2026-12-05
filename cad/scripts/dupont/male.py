@@ -3,7 +3,7 @@
 XZ_Plane sketch: local (x, y) = global (X, Z).
 YZ_Plane sketch: local (x, y) = global (Y, Z).
 """
-from .female import tongue_features
+from .female import bed_chamfer, pin_mark, tie_notches, tongue_features
 from .lib import hide_sketches, pad, pocket, poly_sketch, rect
 
 Z_CAV_TOP = "floor_t + H_cav"
@@ -130,6 +130,19 @@ def stage4_latches(body):
     tongue_features(body, "M", -1)
 
 
+def stage5_details(body):
+    """Tie notches, pin-1 mark, bed chamfer, then the tongue rib. The rib is padded after
+    the chamfer: its 0.4 (rib_t) bed face cannot take two 0.3 chamfers."""
+    tie_notches(body, "M", -1)
+    pin_mark(body, "M", -1)
+    bed_chamfer(body, "M", "z_out_bot", -1)
+    # Tongue rib: female frame Y t_rib_y..+rib_t, mirrored; under the tongue ends, from the
+    # bed to the tongue bottoms; rib_gap from each cavity wall.
+    sk = poly_sketch(body, "D5_M_tongue_rib", "YZ_Plane",
+                     [rect("-(t_rib_y + rib_t)", "-t_rib_y", "z_out_bot", "0")])
+    pad(body, "D5_M_tongue_rib_pad", sk, "W_cav - 2*rib_gap", symmetric=True)
+
+
 def build(doc, stage):
     body = doc.addObject("PartDesign::Body", "Body")
     stage1_sketches(body)
@@ -139,6 +152,8 @@ def build(doc, stage):
         stage3_cavities(body)
     if stage >= 4:
         stage4_latches(body)
+    if stage >= 5:
+        stage5_details(body)
     if stage >= 2:
         hide_sketches(doc)
     return body

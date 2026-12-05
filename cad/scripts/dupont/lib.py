@@ -1,4 +1,5 @@
 """FreeCAD helpers for the DuPont housing scripts."""
+import contextlib
 import re
 
 import FreeCAD as App
@@ -8,6 +9,9 @@ import Sketcher
 from .params import ALIAS, DERIVED, PARAMS
 
 SHEET = "Params"
+# Build context: the Params sheet that expressions use, and a prefix for new object
+# names. The coupon document holds three bodies, each with its own sheet.
+_CTX = {"sheet": SHEET, "prefix": ""}
 # An identifier not after "." and not a function call ("max(") is an alias.
 _IDENT = re.compile(r"(?<![\w.])([A-Za-z_]\w*)\b(?!\s*\()")
 
@@ -15,6 +19,23 @@ _IDENT = re.compile(r"(?<![\w.])([A-Za-z_]\w*)\b(?!\s*\()")
 def alias(name):
     """Spreadsheet alias of a plan parameter name."""
     return ALIAS.get(name, name)
+
+
+@contextlib.contextmanager
+def context(sheet=SHEET, prefix=""):
+    """Use another Params sheet and an object-name prefix inside the block."""
+    old = dict(_CTX)
+    _CTX.update(sheet=sheet, prefix=prefix)
+    try:
+        yield
+    finally:
+        _CTX.clear()
+        _CTX.update(old)
+
+
+def oname(name):
+    """Object name with the context prefix."""
+    return _CTX["prefix"] + name
 
 
 def new_doc(name):
@@ -26,13 +47,15 @@ def new_doc(name):
     return doc
 
 
-def params_sheet(doc, overrides=None):
-    """Create the Params spreadsheet from PARAMS and DERIVED."""
+def params_sheet(doc, overrides=None, extra=None):
+    """Create the Params spreadsheet (context sheet name) from PARAMS, extra and DERIVED."""
     values = dict(PARAMS)
+    values.update(extra or {})
     for k, v in (overrides or {}).items():
         assert k in values, "unknown parameter: %s" % k
         values[k] = v
-    sh = doc.addObject("Spreadsheet::Sheet", SHEET)
+    sh = doc.addObject("Spreadsheet::Sheet", _CTX["sheet"])
+    assert sh.Name == _CTX["sheet"], (sh.Name, _CTX["sheet"])
     row = 1
     for k, v in values.items():
         sh.set("A%d" % row, k)
@@ -50,15 +73,16 @@ def params_sheet(doc, overrides=None):
 
 def sheet_expr(expr):
     """Turn an alias expression ("-W_body/2") into a document expression."""
-    return _IDENT.sub(lambda m: "%s.%s" % (SHEET, alias(m.group(1))), expr)
+    sheet = _CTX["sheet"]
+    return _IDENT.sub(lambda m: "%s.%s" % (sheet, alias(m.group(1))), expr)
 
 
 def evaluate(doc, expr):
-    return float(doc.getObject(SHEET).evalExpression(sheet_expr(expr)))
+    return float(doc.getObject(_CTX["sheet"]).evalExpression(sheet_expr(expr)))
 
 
 def val(doc, name):
-    return float(doc.getObject(SHEET).get(alias(name)))
+    return float(doc.getObject(_CTX["sheet"]).get(alias(name)))
 
 
 def plane(body, role):
@@ -68,16 +92,21 @@ def plane(body, role):
     raise KeyError(role)
 
 
-def poly_sketch(body, name, plane_role, loops, construction=None):
+def poly_sketch(body, name, plane_role, loops, construction=None, offset=None):
     """Sketch of closed polygon loops. Each vertex is two alias expressions.
 
     Each vertex is constrained from the origin (DistanceX / DistanceY bound to
     the spreadsheet). A literal "0" uses point-on-axis instead.
+    offset: alias expression; the sketch moves this far along its normal
+    (AttachmentOffset z, bound to the spreadsheet).
     """
     doc = body.Document
-    sk = body.newObject("Sketcher::SketchObject", name)
+    sk = body.newObject("Sketcher::SketchObject", oname(name))
     sk.AttachmentSupport = [(plane(body, plane_role), "")]
     sk.MapMode = "FlatFace"
+    if offset is not None:
+        sk.AttachmentOffset = App.Placement(App.Vector(0, 0, evaluate(doc, offset)), App.Rotation())
+        sk.setExpression(".AttachmentOffset.Base.z", sheet_expr(offset))
     groups = [(lp, False) for lp in loops] + [(lp, True) for lp in (construction or [])]
     for loop, cons in groups:
         pts = [App.Vector(evaluate(doc, x), evaluate(doc, y), 0) for x, y in loop]
@@ -119,7 +148,7 @@ def _check_feature(feat):
 
 def _extrude(body, type_id, name, sketch, length, symmetric, reverse):
     doc = body.Document
-    p = body.newObject(type_id, name)
+    p = body.newObject(type_id, oname(name))
     p.Profile = sketch
     p.Length = evaluate(doc, length)
     p.setExpression("Length", sheet_expr(length))
@@ -150,6 +179,25 @@ def pocket(body, name, sketch, length, symmetric=False, reverse=False):
     return _extrude(body, "PartDesign::Pocket", name, sketch, length, symmetric, reverse)
 
 
+def bed_edges(shp, z):
+    """Names of the edges of shp that lie in the plane Z = z (the bed)."""
+    return ["Edge%d" % (i + 1) for i, e in enumerate(shp.Edges)
+            if abs(e.BoundBox.ZMin - z) < 1e-6 and abs(e.BoundBox.ZMax - z) < 1e-6]
+
+
+def chamfer(body, name, edge_names, size):
+    """PartDesign Chamfer of edges of the current tip. size is an alias expression."""
+    doc = body.Document
+    base = body.Tip
+    c = body.newObject("PartDesign::Chamfer", oname(name))
+    c.Base = (base, list(edge_names))
+    c.Size = evaluate(doc, size)
+    c.setExpression("Size", sheet_expr(size))
+    doc.recompute()
+    _check_feature(c)
+    return c
+
+
 def global_bbox(feat):
     """Global bounding box of the volume that a pad or pocket adds or removes."""
     s = feat.AddSubShape.copy()
@@ -158,11 +206,12 @@ def global_bbox(feat):
 
 
 def hide_sketches(doc):
-    """Show the solid Body only (sketches hidden)."""
+    """Show the solid bodies only (sketches hidden)."""
     for o in doc.Objects:
         if o.TypeId.startswith("Sketcher::"):
             o.Visibility = False
-    doc.getObject("Body").Visibility = True
+        elif o.TypeId == "PartDesign::Body":
+            o.Visibility = True
 
 
 def rect(x0, x1, y0, y1):
