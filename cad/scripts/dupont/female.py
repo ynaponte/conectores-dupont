@@ -4,7 +4,7 @@ XY_Plane sketch: local (x, y) = global (X, Y).
 XZ_Plane sketch: local (x, y) = global (X, Z).
 YZ_Plane sketch: local (x, y) = global (Y, Z).
 """
-from .lib import oname, pad, pocket, poly_sketch, rect, val
+from .lib import hide_sketches, oname, pad, pocket, poly_sketch, rect, val
 
 # Frequent alias expressions
 Z_CAV_TOP = "floor_t + H_cav"
@@ -113,6 +113,31 @@ def stage1_sketches(body):
     ], construction=[housing_yz()] + tab_rects_yz(doc, +1))
 
 
+def stage2_blocking(body):
+    """Solid volumes only: body, relief, root block, blade, thumb-pad outline, guard,
+    key step. No cavity, lip, slit, wall step, hook or ridge.
+    XY sketches, padded to +Z. Each pad must touch the solid before it."""
+    def prism(name, loop, length="H_body", offset=None):
+        sk = poly_sketch(body, "B2_F_" + name, "XY_Plane", [loop], offset=offset)
+        pad(body, "B2_F_%s_pad" % name, sk, length)
+
+    prism("body", rect("-W_body/2", "W_body/2", "0", "body_len"))
+    prism("relief", rect("-W_body/2", "W_body/2", "body_len", Y_REAR))
+    # Side latch: a prong, joined to the body only by the root block.
+    prism("root", rect("W_body/2", "x_blade_in", "0", "root_len"))
+    prism("blade", rect("x_blade_in", "x_blade_out", "0", "blade_end"))
+    face = "x_blade_out + pad_out"
+    prism("thumb", [
+        ("x_blade_out", "pad_y0"),
+        (face, "pad_y0 + pad_ramp"),
+        (face, "blade_end - pad_chf"),
+        (face + " - pad_chf", "blade_end"),
+        ("x_blade_out", "blade_end"),
+    ])
+    prism("guard", rect("W_body/2 - wall_step", "x_blade_out", "guard_y0", "guard_y0 + guard_t"))
+    prism("key", rect("key_x", "W_body/2", "0", "sock_depth"), "key_h", offset="H_body")
+
+
 def tongue_features(body, tag, sg):
     """Slits, floor removal, tongue hooks and nail steps. sg = +1 female, -1 male (Y -> -Y).
     Shared by female and male: the male values are the female values mirrored in Y."""
@@ -206,4 +231,7 @@ def pin_mark(body, tag, sg):
 def build(doc, stage):
     body = doc.addObject("PartDesign::Body", oname("Body"))
     stage1_sketches(body)
+    if stage >= 2:
+        stage2_blocking(body)
+        hide_sketches(doc)
     return body

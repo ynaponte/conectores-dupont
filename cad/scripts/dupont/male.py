@@ -5,7 +5,7 @@ XZ_Plane sketch: local (x, y) = global (X, Z).
 YZ_Plane sketch: local (x, y) = global (Y, Z).
 """
 from .female import latch_xy, tab_rects_yz
-from .lib import poly_sketch, rect
+from .lib import hide_sketches, pad, poly_sketch, rect
 
 Z_CAV_TOP = "floor_t + H_cav"
 Y_REAR = "-(body_len + relief_len)"
@@ -84,7 +84,23 @@ def stage1_sketches(body):
     ], construction=[housing_yz()] + tab_rects_yz(doc, -1))
 
 
+def stage2_blocking(body):
+    """Solid volumes only: rear block, bulkhead, socket. No cavity, lip aperture,
+    recess, socket inner or window. Not symmetric in X: XY sketches at Z z_out_bot,
+    padded to +Z."""
+    def prism(name, loop, top):
+        sk = poly_sketch(body, "B2_M_" + name, "XY_Plane", [loop], offset="z_out_bot")
+        pad(body, "B2_M_%s_pad" % name, sk, top + " - z_out_bot")
+
+    prism("rear", rect("x_out_neg", "W_body/2", Y_REAR, "-lip_t"), "H_body")
+    prism("bulkhead", rect("x_out_neg", "x_out_pos", "-lip_t", "0"), "z_out_top")
+    prism("socket", rect("x_out_neg", "x_out_pos", "0", "sock_depth"), "z_out_top")
+
+
 def build(doc, stage):
     body = doc.addObject("PartDesign::Body", "Body")
     stage1_sketches(body)
+    if stage >= 2:
+        stage2_blocking(body)
+        hide_sketches(doc)
     return body
