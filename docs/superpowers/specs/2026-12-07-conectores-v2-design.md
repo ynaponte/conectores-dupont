@@ -26,6 +26,7 @@ protótipo vestível, travas críticas) e muda a geometria para imprimir bem.
   normais a ele, construídas como as aletas de suporte do usuário: soltas, sem tocar a peça,
   com 0,1 mm de folga em cima e embaixo, 1,0 mm de parede.
 - Os demais suportes ficam fora do CAD; o usuário os adiciona na preparação da impressão.
+- Fenda da trava: suporte do fatiador. Aderência: brim.
 - Janela da trava com margem própria em Z: `win_clr_z` = `clr_mate` + 0,25 = 0,45 em volta do
   gancho (janela Z 0,35 a 4,60). A fêmea tem ±0,20 de jogo em Z no bocal; sobram 0,25 para a
   tolerância de impressão.
@@ -36,8 +37,8 @@ protótipo vestível, travas críticas) e muda a geometria para imprimir bem.
 
 - Linguetas de 1,0 mm nas duas peças, como na V1.
 - Tabs nas 5 fendas, em um corpo separado (`Tabs`) em cada arquivo. Nas 2 fendas das pontas
-  têm 0,8 mm de altura em Z em vez de 1,0: as paredes laterais passam 0,05 mm sobre essas
-  fendas, e a tab recua 0,1 mm de cada face para não tocar.
+  têm 0,8 mm em Z em vez de 1,0: ali as paredes laterais avançam 0,15 mm sobre a fenda, acima
+  (e, no macho, abaixo) da espessura da lingueta, e uma tab de 1,0 encostaria nelas.
 - Macho: traseira alargada até a face externa do bocal no lado −X; sem saia sob a parede +X.
 - Polarização por degrau no teto da fêmea e no teto do bocal (mais alto do lado da trava), que
   não depende da lâmina. Um canal no teto foi descartado quando a peça seria impressa a 45°.
@@ -73,7 +74,7 @@ PLA, bico 0,4 mm, camada 0,1 mm.
 1. No fatiador (o STL não vem girado), deitar a peça sobre a face −X (pino 1 para baixo):
    −90° em Y pela regra da mão direita.
 2. Manter a peça e as tabs juntas: importar o STL como um objeto só, sem separar em partes
-   soltas nem reposicionar.
+   soltas nem reposicionar. Usar brim.
 3. As tabs não substituem os outros suportes (cavidade, bocal, paredes traseiras, trava):
    adicioná-los na preparação. Nenhum suporte dentro das fendas das linguetas.
 4. Depois de imprimir, empurrar as tabs para fora das fendas (estão soltas; se alguma grudar,
