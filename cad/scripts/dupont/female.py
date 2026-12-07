@@ -34,18 +34,21 @@ def housings_xy(doc):
 
 
 def tab_ys(doc, sg):
-    """(low, high) Y expressions of the tab_n break-off tabs, from the tongue root to the
-    tongue end. sg = +1 female, -1 male (Y -> -Y)."""
+    """(low, high) Y expressions of the break-off tabs of a tongue slit: tab_n equally
+    spaced from the tongue root to the tongue end, then one that ends tab_gap short of the tip.
+    sg = +1 female, -1 male (Y -> -Y)."""
+    n = int(round(val(doc, "tab_n")))
+    centres = ["y_t_root + %d*(y_t_end - y_t_root)/(tab_n + 1)" % j for j in range(1, n + 1)]
+    centres.append("y_t_end - tab_gap - tab_t/2")
     out = []
-    for j in range(1, int(round(val(doc, "tab_n"))) + 1):
-        yc = "y_t_root + %d*(y_t_end - y_t_root)/(tab_n + 1)" % j
+    for yc in centres:
         y0, y1 = "%s - tab_t/2" % yc, "%s + tab_t/2" % yc
         out.append((y0, y1) if sg > 0 else ("-(%s)" % y1, "-(%s)" % y0))
     return out
 
 
 def tab_rects_yz(doc, sg):
-    """The tab_n break-off tab positions in a tongue slit (construction).
+    """The break-off tab positions in a tongue slit (construction).
     sg = +1 female, -1 male (Y -> -Y)."""
     return [rect(y0, y1, "0", "tab_h") for y0, y1 in tab_ys(doc, sg)]
 
@@ -285,7 +288,7 @@ def tongue_features(body, tag, sg):
 
 
 def tabs(body, tag, sg):
-    """Break-off tabs: tab_n in each of the N+1 tongue slits, as loose plates in their own
+    """Break-off tabs: tab_n + 1 in each of the N+1 tongue slits, as loose plates in their own
     body "Tabs", so that they break out easily. X: tab_gap short of both slit faces (the
     parts print on the -X face, so X is up). Y: tab_t. Z: 0..tab_h. The side walls reach
     over the two outer slits, so those tabs stop tab_gap inside on each Z face. Two XY

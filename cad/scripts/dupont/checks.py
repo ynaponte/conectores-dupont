@@ -575,7 +575,8 @@ def stage4(f, m):
 
 
 def tab_boxes(d, sg):
-    """The expected (N + 1)*tab_n break-off tabs, slit by slit (k = 0..N, j = 1..tab_n):
+    """The expected break-off tabs, slit by slit (k = 0..N): tab_n equally spaced ones and
+    one more that ends tab_gap short of the tongue tip.
     loose plates, tab_gap short of both slit faces in X, tab_t along Y, Z 0..tab_h. The two
     outer slits have the side walls over them: there Z stops tab_gap inside on each face.
     sg: +1 female, -1 male (Y -> -Y). Values from the primitive Params."""
@@ -589,8 +590,8 @@ def tab_boxes(d, sg):
     for k in range(N + 1):
         xc = (k - N/2.0)*pitch
         z0, z1 = (gap, h - gap) if k in (0, N) else (0.0, h)
-        for j in range(1, n + 1):
-            yc = sg*(root + j*(end - root)/(n + 1))
+        ys = [root + j*(end - root)/(n + 1) for j in range(1, n + 1)] + [end - gap - t/2]
+        for yc in (sg*y for y in ys):
             out.append(_box(xc - w/2, xc + w/2, yc - t/2, yc + t/2, z0, z1))
     return out
 
@@ -600,7 +601,7 @@ def tab_checks(d, s, sg):
     part on both slit faces and touching nothing. The part itself has nothing in the slit."""
     part = "female" if sg > 0 else "male"
     q = lambda a: val(d, a)
-    n, gap, h = int(round(q("tab_n"))), q("tab_gap"), q("tab_h")
+    n, gap, h = int(round(q("tab_n"))) + 1, q("tab_gap"), q("tab_h")       # n per slit
     slit = q("pitch") - q("tongue_w")
     assert gap >= 0.1 - 1e-9, "the gap is thinner than one 0.1 layer"
     assert slit - 2*gap >= 0.2 - 1e-9, "the tab is thinner than two 0.1 layers"
@@ -608,7 +609,8 @@ def tab_checks(d, s, sg):
     assert plates is not None, part + ": no Tabs body"
     solids = plates.Shape.Solids
     boxes = tab_boxes(d, sg)
-    assert len(solids) == len(boxes) == (int(round(q("N"))) + 1)*n, (part, len(solids))
+    assert len(solids) == len(boxes) == (int(round(q("N"))) + 1)*n, (
+        part, "tabs: %d, expected %d" % (len(solids), len(boxes)))
     for i, b in enumerate(boxes):
         k, j = divmod(i, n)
         tag = "%s slit %d tab %d" % (part, k, j + 1)
@@ -623,7 +625,9 @@ def tab_checks(d, s, sg):
         assert abs(t.Volume - b.Volume) < 1e-6, (tag, "not a full plate", t.Volume)
         dist = t.distToShape(s)[0]
         assert close(dist, gap), (tag, "distance to the part", dist)
-        for z in (bb.ZMin + 0.05, bb.ZMax - 0.05):  # a slit face on both sides
+        # A slit face on both sides. At the tip the tongue starts above the nail step.
+        z_low = max(bb.ZMin, q("nail_h")) if j == n - 1 else bb.ZMin
+        for z in (z_low + 0.05, bb.ZMax - 0.05):
             for sx in (-1, 1):
                 assert inside(s, V(c.x + sx*(slit/2 + 0.01), c.y, z)), (tag, "open side", sx, z)
         _empty(s, _box(c.x - slit/2, c.x + slit/2, bb.YMin, bb.YMax, 0, h), tag + ": slit")

@@ -22,8 +22,8 @@ protótipo vestível, travas críticas) e muda a geometria para imprimir bem.
 - Impressão **de lado**, sobre a face −X (pino 1 para baixo). Confirmado para o macho; para a
   fêmea, provável, a confirmar. O modelo, os sketches e os arquivos do FreeCAD **não** são
   girados. (Substitui o giro de 45° da primeira versão deste documento.)
-- 4 tabs destacáveis por fenda das linguetas, igualmente espaçadas no comprimento e
-  normais a ele, construídas como as aletas de suporte do usuário: soltas, sem tocar a peça,
+- 5 tabs destacáveis por fenda das linguetas, normais ao comprimento: 4 igualmente
+  espaçadas e 1 na ponta, construídas como as aletas de suporte do usuário: soltas, sem tocar a peça,
   com 0,1 mm de folga em cima e embaixo, 1,0 mm de parede.
 - Os demais suportes ficam fora do CAD; o usuário os adiciona na preparação da impressão.
 - Fenda da trava: suporte do fatiador. Aderência: brim.
@@ -61,11 +61,11 @@ protótipo vestível, travas críticas) e muda a geometria para imprimir bem.
 | Acopladas | 20,76 | 44,60 | 8,95 | |
 
 - Trava: sobreposição do gancho 0,70; folga axial 0,20; janela Y 9,0 a 11,7, Z 0,35 a 4,60.
-- Tabs: 20 por peça, 1,0 (Y) × 1,0 (Z) × 0,3 (X, a altura na impressão), 0,1 mm das duas
-  faces da fenda de 0,5; nas fendas das pontas, 0,8 em Z. Centradas a 7,3, 9,6, 11,9 e 14,2 mm
-  da face de acoplamento. Volumes da tabela: só a peça, sem as tabs.
+- Tabs: 25 por peça, 1,0 (Y) × 1,0 (Z) × 0,3 (X, a altura na impressão), 0,1 mm das duas
+  faces da fenda de 0,5; nas fendas das pontas, 0,8 em Z. Centradas a 7,3, 9,6, 11,9, 14,2 e
+  15,9 mm da face de acoplamento (a da ponta termina 0,1 mm antes do fim da lingueta). Volumes da tabela: só a peça, sem as tabs.
 - Arquivos: `stl/dupont_4v_female.stl` e `stl/dupont_4v_male.stl`, na orientação do modelo,
-  cada um com a peça e as 20 tabs soltas (21 sólidos).
+  cada um com a peça e as 25 tabs soltas (26 sólidos).
 
 ## Impressão
 
