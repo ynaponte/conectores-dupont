@@ -1,4 +1,5 @@
 """Stage checks. f = female document, m = male document."""
+import bisect
 import math
 
 import FreeCAD as App
@@ -155,7 +156,71 @@ def polarized(f, m):
             assert v > 0.5, ("flipped plug enters", i*0.25, j*0.1, v)
 
 
-def floating_lines(s, support=()):
+class _ProbeLine:
+    """inside() for points of one line parallel to Y, without one solid classification per
+    point (Shape.isInside builds a classifier over all faces each time).
+
+    The places where the line meets the boundary of the solid (section; the ends of the
+    overlap where the line lies in a face) split it into segments of one state. A segment
+    is classified once, with inside() at its middle, when a point in it is asked for. A
+    point within 1e-6 of a split gets its own inside() call.
+    """
+
+    def __init__(self, s, x, z, lo, hi):
+        self.s, self.x, self.z = s, x, z
+        cut = Part.makeLine(V(x, lo, z), V(x, hi, z)).section(s)
+        self.ys = sorted({lo, hi} | {v.Y for v in cut.Vertexes})
+        self.known = {}
+
+    def inside(self, y):
+        ys = self.ys
+        i = bisect.bisect_left(ys, y)
+        if not 0 < i < len(ys) or min(y - ys[i - 1], ys[i] - y) <= 1e-6:
+            return inside(self.s, V(self.x, y, self.z))
+        if i not in self.known:
+            self.known[i] = inside(self.s, V(self.x, (ys[i - 1] + ys[i])/2, self.z))
+        return self.known[i]
+
+
+STEP, PHASE = 0.1, 0.037        # sample k of an edge is at Y k*STEP + PHASE
+
+
+def floating_starts(s, support=()):
+    """The samples [(x, y, z, k)] that start in mid-air (see floating_lines)."""
+    e = 0.02
+    LEDGE = 0.2
+    bed = min(v.X + v.Z for v in s.Vertexes)
+    lo, hi = s.BoundBox.YMin - 1.0, s.BoundBox.YMax + 1.0
+    lines = {}                          # (x, z) of a probe line -> _ProbeLine
+
+    def probe(x, y, z):
+        key = (round(x, 6), round(z, 6))
+        if key not in lines:
+            lines[key] = _ProbeLine(s, x, z, lo, hi)
+        return lines[key].inside(y)
+
+    starts = []
+    for edge in s.Edges:
+        b = edge.BoundBox
+        if b.XLength > 1e-6 or b.ZLength > 1e-6 or b.YLength < 1e-6:
+            continue                    # not parallel to Y
+        x, z = b.XMin, b.ZMin
+        if x + z < bed + 1e-3:
+            continue
+        for k in range(int(math.floor(b.YMin/STEP)) - 1, int(math.ceil(b.YMax/STEP)) + 1):
+            y = k*STEP + PHASE
+            if not b.YMin + 1e-6 < y < b.YMax - 1e-6:
+                continue
+            if any(box.isInside(V(x, y, z)) for box in support):
+                continue
+            if (probe(x + e, y, z + e) and not probe(x - e, y, z + e)
+                    and not probe(x + e, y, z - e)
+                    and not probe(x + LEDGE, y, z - LEDGE)):
+                starts.append((x, y, z, k))
+    return starts
+
+
+def floating_lines(s, support=(), starts=None):
     """Corners that start in mid-air when the part is printed rolled 45 degrees about Y
     (-X and -Z down), read from the unrotated shape.
 
@@ -166,38 +231,24 @@ def floating_lines(s, support=()):
     tongue slit passes W_cav/2.
     The samples are off the 0.05 mm grid: an edge split at a sample point would cut one
     run into two short ones.
+    starts: floating_starts(s) already computed for this shape (the support boxes then
+    only filter it).
     Returns [(x, z, y_start, y_end)] for the runs longer than 3.0 mm.
     """
-    step, e, phase = 0.1, 0.02, 0.037
-    LEDGE = 0.2
-    bed = min(v.X + v.Z for v in s.Vertexes)
-    found = {}                          # (x, z) -> set of k; sample k is at Y k*step + phase
-    for edge in s.Edges:
-        b = edge.BoundBox
-        if b.XLength > 1e-6 or b.ZLength > 1e-6 or b.YLength < 1e-6:
-            continue                    # not parallel to Y
-        x, z = b.XMin, b.ZMin
-        if x + z < bed + 1e-3:
-            continue
-        for k in range(int(math.floor(b.YMin/step)) - 1, int(math.ceil(b.YMax/step)) + 1):
-            y = k*step + phase
-            if not b.YMin + 1e-6 < y < b.YMax - 1e-6:
-                continue
-            p = V(x, y, z)
-            if any(box.isInside(p) for box in support):
-                continue
-            if (inside(s, p + V(e, 0, e)) and not inside(s, p + V(-e, 0, e))
-                    and not inside(s, p + V(e, 0, -e))
-                    and not inside(s, p + V(LEDGE, 0, -LEDGE))):
-                found.setdefault((round(x, 3), round(z, 3)), set()).add(k)
+    if starts is None:
+        starts = floating_starts(s, support)
+    found = {}                          # (x, z) -> set of k
+    for x, y, z, k in starts:
+        if not any(box.isInside(V(x, y, z)) for box in support):
+            found.setdefault((round(x, 3), round(z, 3)), set()).add(k)
     out = []
     for (x, z), ks in sorted(found.items()):
         ks = sorted(ks)
         first = 0
         for i in range(len(ks)):
             if i + 1 == len(ks) or ks[i + 1] != ks[i] + 1:
-                if (ks[i] - ks[first] + 1)*step > 3.0 + 1e-9:
-                    out.append((x, z, round(ks[first]*step, 3), round((ks[i] + 1)*step, 3)))
+                if (ks[i] - ks[first] + 1)*STEP > 3.0 + 1e-9:
+                    out.append((x, z, round(ks[first]*STEP, 3), round((ks[i] + 1)*STEP, 3)))
                 first = i + 1
     return out
 
@@ -224,8 +275,9 @@ def floating_check(f, m, sf, sm):
     x_out_neg = -(half_body + q("clr_mate") + q("sock_wall"))
     raw, rest = {}, {}
     for part, d, s, sg in (("female", f, sf, 1), ("male", m, sm, -1)):
-        raw[part] = floating_lines(s)
-        rest[part] = floating_lines(s, support_boxes(d, sg))
+        starts = floating_starts(s)                 # one probe run for both lists
+        raw[part] = floating_lines(s, starts=starts)
+        rest[part] = floating_lines(s, support_boxes(d, sg), starts=starts)
         print(part, "floating_lines (x, z, y_start, y_end), no support:", raw[part])
         print(part, "floating_lines, with support boxes:", rest[part])
     # The female blade starts in the air, from the root fillet to its end.
