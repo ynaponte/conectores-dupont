@@ -16,16 +16,22 @@ PARAMS = {
     "tongue_ramp": 0.9, "tongue_tail": 1.5,
     "tongue_rake": 8.0,   # degrees: the catch face top leans toward the housing
     "body_len": 17.0, "relief_len": 4.0, "tie_w": 2.6, "tie_d": 0.6,
-    "arm_w": 5.0, "arm_t": 1.0, "arm_gap": 2.0, "root_len": 1.0, "arm_free": 16.0,
-    "hook_dist": 9.0, "hook_h": 0.9, "hook_flat": 0.5, "hook_ramp": 1.7,
-    "pad_start": 13.5, "pad_h": 0.4,
-    "fin_gap": 0.5, "fin_t": 1.0, "fin_end_y": 12.8,
-    "sock_depth": 12.5, "sock_floor": 1.0, "sock_wall": 1.2, "sock_roof": 1.2,
-    "win_front": 7.6, "win_rear": 10.2, "win_extra": 0.6,
-    "chamfer_bed": 0.3, "mark_size": 1.6, "mark_h": 0.4,
-    "pad_len": 0.8, "pad_step": 1.8, "nail_l": 0.6, "nail_h": 0.4,
-    "root_fillet": 0.5,
-    "mark_yf": 13.5, "mark_ym": 1.0, "mark_insf": 1.18, "mark_insm": 1.98,
+    "nail_l": 0.6, "nail_h": 0.4,
+    # Female: longer relief walls, +X wall step behind the socket mouth.
+    "relief_len_f": 6.6, "wall_step": 0.4, "wall_step_y": 15.0,
+    # Side latch blade, hook, thumb pad and guard.
+    "blade_t": 1.2, "blade_gap": 1.6, "blade_end": 18.0, "root_len": 1.0, "root_fillet": 0.5,
+    "hook_dist": 10.5, "hook_h": 0.9, "hook_flat": 0.5, "hook_ramp": 1.7, "hook_inset": 0.8,
+    "pad_y0": 14.6, "pad_out": 3.4, "pad_ramp": 1.0, "pad_chf": 0.4,
+    "ridge_w": 0.5, "ridge_h": 0.4, "ridge_y": 15.7, "ridge_step": 1.1,
+    "guard_y0": 18.8, "guard_t": 1.0,
+    # Polarization: roof step on the blade side.
+    "key_x": 2.0, "key_h": 1.2, "key_cap": 1.0,
+    "sock_depth": 14.0, "sock_floor": 1.0, "sock_wall": 1.2, "win_front": 9.0,
+    # Break-off tabs in the tongue slits.
+    "tab_n": 4, "tab_t": 0.5, "tab_h": 0.4,
+    "mark_size": 1.6, "mark_h": 0.4,
+    "mark_yf": 15.0, "mark_ym": 1.0, "mark_insf": 1.18, "mark_insm": 1.98,
 }
 
 DERIVED = [
@@ -33,37 +39,35 @@ DERIVED = [
     ("H_cav", "house_h + clr_z"),
     ("W_body", "W_cav + 2*wall_side"),
     ("H_body", "floor_t + H_cav + wall_roof"),
-    ("z_arm_bot", "H_body + arm_gap"),
-    ("z_arm_top", "z_arm_bot + arm_t"),
-    ("y_arm_catch", "root_len + hook_dist"),
-    ("y_arm_end", "root_len + arm_free"),
     ("y_t_catch", "lip_t + house_l + clr_axial"),
     ("y_t_root", "y_t_catch - tongue_len"),
     ("y_t_end", "y_t_catch + tongue_tail"),
     # Axial lean of the raked tongue catch face. tongue_rake is a plain number in
     # degrees; "*1deg" makes the angle unit explicit for tan().
     ("tongue_rake_d", "tongue_hook_h*tan(tongue_rake*1deg)"),
-    ("fin_half", "arm_w/2 + fin_gap + fin_t"),
+    # Side latch.
+    ("x_blade_in", "W_body/2 + blade_gap"),
+    ("x_blade_out", "x_blade_in + blade_t"),
+    ("y_catch", "root_len + hook_dist"),
+    ("win_rear", "y_catch + clr_axial"),
+    # Window margin around the hook in Z: the female's free play (clr_mate) plus print
+    # tolerance.
+    ("win_clr_z", "clr_mate + 0.25"),
+    # Socket: not symmetric in X.
+    ("x_sock_neg", "-(W_body/2 + clr_mate)"),
+    ("x_sock_pos", "x_blade_out + clr_mate"),
+    ("x_out_neg", "x_sock_neg - sock_wall"),
+    ("x_out_pos", "x_sock_pos + sock_wall"),
+    ("W_out", "x_out_pos - x_out_neg"),
+    ("z_sock_top", "H_body + clr_mate"),
+    ("z_key_top", "H_body + key_h + clr_mate"),
+    ("z_out_top", "z_key_top + key_cap"),
     ("z_out_bot", "-clr_mate - sock_floor"),
-    ("z_sock_top", "z_arm_top + clr_mate"),
-    ("z_out_top", "z_sock_top + sock_roof"),
-    # Top half-width of the socket inner loop: the shoulder slopes at 45 deg or steeper.
-    ("x_sock_top", "max(fin_half + clr_mate, W_body/2 + clr_mate - (z_sock_top - H_body - clr_mate))"),
-    ("W_out", "W_body + 2*(clr_mate + sock_wall)"),
     ("mark_xf", "-(W_body/2 - mark_insf)"),
-    ("mark_xm", "-(W_out/2 - mark_insm)"),
-    # Controller ruling (Task 5 fix): notch Y 17.6..20.2, strip behind it 0.8 long.
+    ("mark_xm", "x_out_neg + mark_insm"),
+    # Tie notches: Y start on the male (tie_y0) and on the female (tie_y0_f).
     ("tie_y0", "body_len + 0.6"),
+    ("tie_y0_f", "body_len + 3.2"),
     # Pin-1 mark: equilateral triangle, side mark_size; its length along Y.
     ("mark_len", "mark_size*sqrt(3)/2"),
 ]
-
-# Coupon-only values (Task 5). They are added only to the coupon Params sheets.
-COUPON_PARAMS = {
-    "cpn_gap": 6.0,          # X gap between the tolerance coupon bodies in coupon.FCStd
-    "cpn_notch_w": 0.8,      # ID notch: length along Y
-    "cpn_notch_d": 0.6,      # ID notch: depth into the +X wall top (X and Z)
-    "cpn_notch_step": 1.6,   # ID notch: Y pitch
-    "cpn_notch_y0": 2.0,     # ID notch: Y of the first notch
-    "latch_cut": 3.0,        # latch coupon: male material at Y < -latch_cut is removed
-}

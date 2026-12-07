@@ -1,13 +1,16 @@
-"""Build both parts for a stage, run the checks, save."""
+"""Build both parts for a stage, run the checks, save; export the saved parts as STL."""
 import os
+import shutil
+import tempfile
 
 import FreeCAD as App
 
-from . import checks, coupon, female, male
-from .lib import new_doc, params_sheet
+from . import checks, female, male
+from .lib import SHEET, new_doc, params_sheet, shape
 
 CAD_DIR = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 STL_DIR = os.path.normpath(os.path.join(CAD_DIR, "..", "stl"))
+LINEAR_DEFLECTION = 0.01
 
 
 def _make(part, builder, stage, n, overrides, suffix):
@@ -42,6 +45,124 @@ def main(stage, n=4, overrides=None, save=True, suffix=None):
     return f, m
 
 
+# The stage-5 features of each part. The last one must be the Body tip.
+STAGE5 = {
+    "female": ("D5_F_tabs_pad", "D5_F_tie_pocket", "D5_F_mark_pad"),
+    "male": ("D5_M_tabs_pad", "D5_M_tie_pocket", "D5_M_tie_pos_pocket", "D5_M_mark_pad"),
+}
+
+
+def _check_stage5(doc, part, what):
+    """Refuse a document with unrecomputed objects (a file keeps that state when it is
+    saved without a recompute) or one that is not a stage-5 part."""
+    bad = [o.Name for o in doc.Objects if set(o.State) & {"Touched", "Invalid", "Error"}]
+    assert not bad, "%s: unrecomputed or invalid objects: %s" % (what, bad)
+    for name in STAGE5[part]:
+        o = doc.getObject(name)
+        assert o is not None and not getattr(o, "Suppressed", False), (
+            "%s: not a stage-5 part, no feature %s" % (what, name))
+    tip = doc.getObject("Body").Tip
+    assert tip is not None and tip.Name == STAGE5[part][-1], (
+        "%s: not a stage-5 part, the tip is %s" % (what, tip and tip.Name))
+
+
+def _signature(doc):
+    """(texts, numbers) that two loads of the same part share: the Params cells and the
+    size, place and topology of the body."""
+    sh, shp = doc.getObject(SHEET), shape(doc)
+    cells = sorted(c for c in sh.getUsedCells() if c.startswith("B"))
+    texts = [(c, sh.getContents(c)) for c in cells]
+    com, b = shp.Solids[0].CenterOfMass, shp.BoundBox
+    numbers = [float(sh.get(c)) for c in cells]
+    numbers += [shp.Volume, shp.Area, com.x, com.y, com.z,
+                b.XMin, b.XMax, b.YMin, b.YMax, b.ZMin, b.ZMax,
+                len(shp.Faces), len(shp.Edges), len(shp.Vertexes)]
+    return texts, numbers
+
+
+def _same(a, b):
+    return (a[0] == b[0] and len(a[1]) == len(b[1])
+            and all(abs(x - y) < 1e-6 for x, y in zip(a[1], b[1])))
+
+
+def _saved_shape(name, part, tmp):
+    """The body of the saved stage-5 file cad/<name>.FCStd, read from a copy of the file in
+    tmp. Refuses a file or an open document of that name that is not up to date."""
+    path = os.path.join(CAD_DIR, name + ".FCStd")
+    assert os.path.isfile(path), "%s: not saved" % path
+    opened = App.listDocuments().get(name)
+    if opened is not None:
+        assert os.path.normcase(os.path.normpath(opened.FileName)) == os.path.normcase(path), (
+            "%s: the open document is not the file %s" % (name, path))
+        if App.GuiUp:
+            import FreeCADGui as Gui
+            assert not Gui.getDocument(name).Modified, (
+                "%s: the open document has unsaved changes, save or close it" % name)
+        _check_stage5(opened, part, name + " (open document)")
+    copy = os.path.join(tmp, name + "_export.FCStd")
+    shutil.copyfile(path, copy)
+    active = App.ActiveDocument.Name if App.ActiveDocument else None
+    doc = App.openDocument(copy, hidden=True)
+    try:
+        _check_stage5(doc, part, name + " (saved file)")
+        shp = shape(doc).copy()
+        assert shp.isValid() and len(shp.Solids) == 1, "%s: body not one valid solid" % name
+        if opened is not None:
+            assert _same(_signature(opened), _signature(doc)), (
+                "%s: the open document differs from the saved file, save or close it" % name)
+    finally:
+        App.closeDocument(doc.Name)
+        if active in App.listDocuments():
+            App.setActiveDocument(active)
+    return shp
+
+
+def _write_stl(name, shp, path):
+    """Mesh shp into path. Asserts that the mesh, and the file read back, is one closed
+    manifold with the size of the body."""
+    import Mesh
+    import MeshPart
+    bb = shp.BoundBox
+    mesh = MeshPart.meshFromShape(Shape=shp, LinearDeflection=LINEAR_DEFLECTION, Relative=False)
+    mesh.write(path)
+    back = Mesh.Mesh(path)
+    for mm, what in ((mesh, "mesh"), (back, "file")):
+        mb = mm.BoundBox
+        assert mm.isSolid(), "%s %s: not closed" % (name, what)
+        assert not mm.hasNonManifolds(), "%s %s: non-manifold" % (name, what)
+        assert not mm.hasSelfIntersections(), "%s %s: self-intersections" % (name, what)
+        assert mm.countComponents() == 1, "%s %s: more than one piece" % (name, what)
+        got = (mb.XMin, mb.XMax, mb.YMin, mb.YMax, mb.ZMin, mb.ZMax)
+        want = (bb.XMin, bb.XMax, bb.YMin, bb.YMax, bb.ZMin, bb.ZMax)
+        assert all(abs(a - b) < 1e-3 for a, b in zip(got, want)), (name, what, got, want)
+        assert abs(mm.Volume - shp.Volume) < 1e-3*shp.Volume, (name, what, "volume", mm.Volume)
+    assert back.CountFacets == mesh.CountFacets, name
+    print("stl %s: %d facets, bbox %.2f x %.2f x %.2f, volume %.1f mm3"
+          % (name, mesh.CountFacets, bb.XLength, bb.YLength, bb.ZLength, mesh.Volume))
+
+
+def export(n=4):
+    """Write stl/dupont_{n}v_{female|male}.stl from the saved stage-5 files, in the model
+    orientation and position (the 45 degree roll is a slicer step).
+
+    Both meshes are written and checked in a temporary folder first: the files in stl/ are
+    replaced only when both parts pass."""
+    os.makedirs(STL_DIR, exist_ok=True)
+    tmp = tempfile.mkdtemp(prefix="export_", dir=STL_DIR)
+    try:
+        ready = []
+        for part in ("female", "male"):
+            name = "dupont_%dv_%s" % (n, part)
+            new = os.path.join(tmp, name + ".stl")
+            _write_stl(name, _saved_shape(name, part, tmp), new)
+            ready.append((new, os.path.join(STL_DIR, name + ".stl")))
+        for new, path in ready:
+            os.replace(new, path)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    print("EXPORT PASS")
+
+
 def _save(doc):
     os.makedirs(CAD_DIR, exist_ok=True)
     doc.recompute()           # the checks call solve() on sketches; leave nothing touched
@@ -49,73 +170,8 @@ def _save(doc):
     assert not bad, "%s: invalid objects before save: %s" % (doc.Name, bad)
     path = os.path.join(CAD_DIR, doc.Name + ".FCStd")
     doc.saveAs(path)
+    if App.GuiUp:
+        # A scripted save leaves the GUI "modified" mark on; export() reads that mark.
+        import FreeCADGui as Gui
+        Gui.getDocument(doc.Name).Modified = False
     print("saved", path)
-
-
-def coupons(save=True):
-    """Tolerance coupon (three bodies, cad/coupon.FCStd) and latch coupon pair
-    (cad/coupon_latch_female.FCStd, cad/coupon_latch_male.FCStd)."""
-    doc = new_doc("coupon")
-    for clr in coupon.CLEARANCES:
-        coupon.build(doc, clr)
-    doc.recompute()
-    checks.coupon(doc)
-    f, m = coupon.build_latch()
-    checks.latch(f, m)
-    if save:
-        for d in (doc, f, m):
-            _save(d)
-    print("COUPONS PASS")
-    return doc, f, m
-
-
-# Test prints: the coupons and the 4-way male (its tongues are on no coupon).
-EXPORT_TEST = ("coupon", "coupon_latch_female", "coupon_latch_male", "dupont_4v_male")
-LINEAR_DEFLECTION = 0.01
-
-
-def _saved_doc(name):
-    """The saved document cad/<name>.FCStd (the open one if it is that file)."""
-    path = os.path.join(CAD_DIR, name + ".FCStd")
-    assert os.path.isfile(path), path
-    if name in App.listDocuments():
-        d = App.getDocument(name)
-        assert os.path.normcase(os.path.normpath(d.FileName)) == os.path.normcase(path), (d.FileName, path)
-        return d
-    return App.openDocument(path)
-
-
-def export_test():
-    """Write stl/<name>.stl for EXPORT_TEST. All bodies of a document go into one file
-    (coupon.stl: three bodies). Print orientation is kept (floor down); each mesh is only
-    moved so that ZMin = 0. Asserts: closed (isSolid), no non-manifolds, ZMin = 0, height
-    unchanged; the file is read back and checked again."""
-    import Mesh
-    import MeshPart
-    import Part
-    os.makedirs(STL_DIR, exist_ok=True)
-    for name in EXPORT_TEST:
-        d = _saved_doc(name)
-        shapes = [o.Shape.copy() for o in d.Objects if o.TypeId == "PartDesign::Body"]
-        assert shapes, name
-        for s in shapes:
-            assert s.isValid() and len(s.Solids) == 1, "%s: body not one valid solid" % name
-        shp = shapes[0] if len(shapes) == 1 else Part.makeCompound(shapes)
-        bb0 = shp.BoundBox
-        shp.translate(App.Vector(0, 0, -bb0.ZMin))
-        mesh = MeshPart.meshFromShape(Shape=shp, LinearDeflection=LINEAR_DEFLECTION, Relative=False)
-        path = os.path.join(STL_DIR, name + ".stl")
-        mesh.write(path)
-        back = Mesh.Mesh(path)
-        for mm, what in ((mesh, "mesh"), (back, "file")):
-            mb = mm.BoundBox
-            assert mm.isSolid(), "%s %s: not closed" % (name, what)
-            assert not mm.hasNonManifolds(), "%s %s: non-manifold" % (name, what)
-            assert abs(mb.ZMin) < 1e-3, "%s %s: ZMin %.4f" % (name, what, mb.ZMin)
-            assert abs(mb.ZLength - bb0.ZLength) < 1e-3, "%s %s: height changed" % (name, what)
-            assert abs(mb.XLength - bb0.XLength) < 1e-3 and abs(mb.YLength - bb0.YLength) < 1e-3, \
-                "%s %s: footprint changed" % (name, what)
-        assert back.CountFacets == mesh.CountFacets, name
-        print("stl %s: %d bodies, %d facets, bbox %.2f x %.2f x %.2f (ZMin was %.2f)"
-              % (path, len(shapes), mesh.CountFacets, bb0.XLength, bb0.YLength, bb0.ZLength, bb0.ZMin))
-    print("EXPORT TEST PASS")
