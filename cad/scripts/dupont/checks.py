@@ -524,12 +524,19 @@ def latch_features(f, m, sf, sm):
                     0, h_body), "between the ridges")
     # Window: wall in front of it, behind it, above and below.
     x_wall = x_sock + q("sock_wall")
-    wz0, wz1 = z0 - q("clr_axial"), z1 + q("clr_axial")
+    win_clr_z = q("clr_mate") + 0.25
+    wz0, wz1 = z0 - win_clr_z, z1 + win_clr_z
     wy0, wy1 = q("win_front"), y_catch + q("clr_axial")
     _full(sm, _box(x_sock, x_wall, wy1, q("sock_depth"), wz0, wz1), "wall behind the window")
     _full(sm, _box(x_sock, x_wall, 0, wy0, wz0, wz1), "wall before the window")
     _full(sm, _box(x_sock, x_wall, wy0, wy1, 0, wz0), "wall under the window")
     _full(sm, _box(x_sock, x_wall, wy0, wy1, wz1, h_body), "wall over the window")
+    # The female has +/-clr_mate of free play in Z inside the socket. At both ends of it
+    # the hook box keeps WIN_TOL above and below, for print tolerance.
+    WIN_TOL = 0.2
+    for dz in (-q("clr_mate"), q("clr_mate")):
+        _empty(sm, _box(x_out, tip, y_ramp, y_catch, z0 + dz - WIN_TOL, z1 + dz + WIN_TOL),
+               "window room around the hook, female shifted %+.2f in Z" % dz)
 
 
 def stage4(f, m):
@@ -545,9 +552,10 @@ def stage4(f, m):
     assert m.getObject("L4_M_slits_pocket") is not None, "no male slit feature"
     _empty(sf, _box(half_body, x_blade_in, q("root_len") + q("root_fillet"), q("blade_end"),
                     0, h_body), "latch slot")
+    win_clr_z = q("clr_mate") + 0.25
     _empty(sm, _box(x_sock_pos, x_out_pos, q("win_front"), y_catch + q("clr_axial"),
-                    q("hook_inset") - q("clr_axial"),
-                    h_body - q("hook_inset") + q("clr_axial")), "window")
+                    q("hook_inset") - win_clr_z,
+                    h_body - q("hook_inset") + win_clr_z), "window")
     for dy, held in ((0.1, False), (0.5, True)):    # the latch holds after the axial play
         p = sf.copy(); p.translate(V(0, dy, 0))
         v = p.common(sm).Volume

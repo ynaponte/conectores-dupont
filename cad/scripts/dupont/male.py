@@ -125,8 +125,8 @@ def stage4_latches(body):
     """Latch window through the +X socket wall, then the tongues."""
     # YZ sketch at the outer face; the pocket cuts against the +X normal.
     sk = poly_sketch(body, "L4_M_window", "YZ_Plane", [
-        rect("win_front", "win_rear", "hook_inset - clr_axial",
-             "H_body - hook_inset + clr_axial"),
+        rect("win_front", "win_rear", "hook_inset - win_clr_z",
+             "H_body - hook_inset + win_clr_z"),
     ], offset="x_out_pos")
     pocket(body, "L4_M_window_pocket", sk, "sock_wall")
     tongue_features(body, "M", -1)

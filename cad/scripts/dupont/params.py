@@ -50,6 +50,9 @@ DERIVED = [
     ("x_blade_out", "x_blade_in + blade_t"),
     ("y_catch", "root_len + hook_dist"),
     ("win_rear", "y_catch + clr_axial"),
+    # Window margin around the hook in Z: the female's free play (clr_mate) plus print
+    # tolerance.
+    ("win_clr_z", "clr_mate + 0.25"),
     # Socket: not symmetric in X.
     ("x_sock_neg", "-(W_body/2 + clr_mate)"),
     ("x_sock_pos", "x_blade_out + clr_mate"),
