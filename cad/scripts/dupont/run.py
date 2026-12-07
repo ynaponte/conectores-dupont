@@ -101,6 +101,7 @@ def _saved_shape(name, part, tmp):
         _check_stage5(opened, part, name + " (open document)")
     copy = os.path.join(tmp, name + "_export.FCStd")
     shutil.copyfile(path, copy)
+    active = App.ActiveDocument.Name if App.ActiveDocument else None
     doc = App.openDocument(copy, hidden=True)
     try:
         _check_stage5(doc, part, name + " (saved file)")
@@ -111,6 +112,8 @@ def _saved_shape(name, part, tmp):
                 "%s: the open document differs from the saved file, save or close it" % name)
     finally:
         App.closeDocument(doc.Name)
+        if active in App.listDocuments():
+            App.setActiveDocument(active)
     return shp
 
 
@@ -167,4 +170,8 @@ def _save(doc):
     assert not bad, "%s: invalid objects before save: %s" % (doc.Name, bad)
     path = os.path.join(CAD_DIR, doc.Name + ".FCStd")
     doc.saveAs(path)
+    if App.GuiUp:
+        # A scripted save leaves the GUI "modified" mark on; export() reads that mark.
+        import FreeCADGui as Gui
+        Gui.getDocument(doc.Name).Modified = False
     print("saved", path)
