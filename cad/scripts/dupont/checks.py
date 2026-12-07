@@ -64,7 +64,7 @@ def stage2(f, m):
         for shp in (tip, shape(doc)):
             assert shp.isValid() and len(shp.Solids) == 1, "%s: not one valid solid" % doc.Name
         for s in doc.Objects:
-            if s.Name.startswith(("B2_", "C3_")) and s.TypeId == "Sketcher::SketchObject":
+            if s.Name.startswith(("B2_", "C3_", "L4_")) and s.TypeId == "Sketcher::SketchObject":
                 assert s.solve() == 0 and s.FullyConstrained, "%s not fully constrained" % s.Name
     q = lambda a: val(f, a)
     half_body = (q("N")*q("pitch") + q("clr_x"))/2 + q("wall_side")
@@ -299,4 +299,213 @@ def stage3(f, m):
     polarized(f, m)                                 # Review Focus 1 and 2
 
 
-STAGES = {1: stage1, 2: stage2, 3: stage3}
+def tongues_free(d, s, sg):
+    """Each tongue is a free beam, held only at its root (values from Params, not sketches).
+
+    sg: +1 female (tongues at +Y), -1 male (tongues at -Y).
+    """
+    q = lambda a: val(d, a)
+    N, pitch, tw = int(round(q("N"))), q("pitch"), q("tongue_w")
+    sw, hw = pitch - tw, (N*pitch + q("clr_x"))/2
+    fl, hh = q("floor_t"), q("tongue_hook_h")
+    yc = q("lip_t") + q("house_l") + q("clr_axial")
+    yr, ye = yc - q("tongue_len"), yc + q("tongue_tail")
+    ys = lambda a, b: (min(sg*a, sg*b), max(sg*a, sg*b))   # Y range at the part side
+    part = "female" if sg > 0 else "male"
+    for k in range(N + 1):                                 # slits: open over the full tongue length
+        xc = (k - N/2.0)*pitch
+        _empty(s, _box(xc - sw/2, xc + sw/2, *ys(yr, ye), 0, fl), "%s slit %d" % (part, k))
+        # Hook band: no material joins two hooks, or an outer hook to the cavity wall.
+        x0, x1 = max(xc - sw/2, -hw), min(xc + sw/2, hw)
+        _empty(s, _box(x0, x1, *ys(yr, ye), fl, fl + hh), "%s hook gap %d" % (part, k))
+    # Floor removed behind the tongue ends.
+    _empty(s, _box(-hw, hw, *ys(ye, q("body_len")), 0, fl), "%s floor behind tongues" % part)
+    if sg < 0:                                             # male: recess under the tongues
+        _empty(s, _box(-hw, hw, *ys(yr, q("body_len")), -q("clr_mate") - q("sock_floor"), 0),
+               "male recess under the tongues")
+    nl, nh, hf = q("nail_l"), q("nail_h"), q("tongue_hook_flat")
+    for i in range(N):
+        xc = (i - (N - 1)/2.0)*pitch
+        tag = "%s tongue %d" % (part, i)
+        _full(s, _box(xc - tw/2, xc + tw/2, *ys(yr, ye - nl), 0, fl), tag)
+        _full(s, _box(xc - tw/2, xc + tw/2, *ys(yc, yc + hf), fl, fl + hh), tag + " hook")
+        _empty(s, _box(xc - tw/2, xc + tw/2, *ys(ye - nl, ye), 0, nh), tag + " nail step")
+        assert inside(s, V(xc, sg*(yr - 0.1), fl/2)), tag + " root"                    # attached
+
+
+def raked_catch(d, s, sg):
+    """The tongue catch face leans tongue_rake: its top is d = tongue_hook_h*tan(rake) nearer
+    the housing than its foot. d is computed here in Python, not read from the sheet."""
+    q = lambda a: val(d, a)
+    N, pitch = int(round(q("N"))), q("pitch")
+    fl, hh = q("floor_t"), q("tongue_hook_h")
+    yc = q("lip_t") + q("house_l") + q("clr_axial")
+    dd = hh*math.tan(math.radians(q("tongue_rake")))
+    assert close(dd, q("tongue_rake_d")), (dd, q("tongue_rake_d"))
+    part = "female" if sg > 0 else "male"
+    for i in range(N):
+        xc = (i - (N - 1)/2.0)*pitch
+        tag = "%s tongue %d catch" % (part, i)
+        top, foot = fl + hh - 0.05, fl + 0.05
+        # Near the top, the face overhangs toward the housing: material at yc - d/2 ...
+        assert inside(s, V(xc, sg*(yc - dd/2), top)), tag + ": no lean at the top"
+        # ... but at the foot the same Y is in front of the face (void under the overhang).
+        assert not inside(s, V(xc, sg*(yc - dd/2), foot)), tag + ": material at the foot"
+        # Nothing beyond the face top.
+        assert not inside(s, V(xc, sg*(yc - dd - 0.02), top)), tag + ": material beyond the face"
+
+
+def tongue_checks(d, s, sg):
+    """The V1 tongue assertions for one part: free beams, raked catch, hook ramp, a seated
+    housing (on the floor and against the roof) is free, a pulled housing is held."""
+    q = lambda a: val(d, a)
+    part = "female" if sg > 0 else "male"
+    tongues_free(d, s, sg)
+    raked_catch(d, s, sg)
+    for dz in (0.0, q("clr_z")):
+        for i, h in enumerate(housings(d, sg, dz=dz)):
+            v = s.common(h).Volume
+            assert v < 1e-6, "%s: seated housing %d dz=%.2f interferes: %.6f" % (part, i, dz, v)
+        for i, h in enumerate(housings(d, sg, dy=0.6, dz=dz)):
+            v = s.common(h).Volume
+            assert v > 0.01, "%s: housing %d dz=%.2f pulled 0.6 is not held: %.6f" % (part, i, dz, v)
+    # Hook ramp: probes 0.05 on each side of the slope of tongue 0.
+    fl, hh, ramp = q("floor_t"), q("tongue_hook_h"), q("tongue_ramp")
+    y0 = q("lip_t") + q("house_l") + q("clr_axial") + q("tongue_hook_flat")
+    xc = -(q("N") - 1)/2.0*q("pitch")
+    length = math.hypot(ramp, hh)
+    ny, nz = hh/length, ramp/length                 # outward normal (female frame)
+    ym, zm = y0 + ramp/2, fl + hh/2
+    assert inside(s, V(xc, sg*(ym - 0.05*ny), zm - 0.05*nz)), part + ": no material under the ramp"
+    assert not inside(s, V(xc, sg*(ym + 0.05*ny), zm + 0.05*nz)), part + ": material above the ramp"
+    # Engagement, strain and room for the wire.
+    assert hh - q("clr_z") >= 0.35 - 1e-9
+    assert 1.5*fl*(hh + 0.1)/q("tongue_len")**2 <= 0.020
+    assert hh <= (q("house_h") - q("wire_od"))/2 + 1e-9
+
+
+def latch_release(f, sf):
+    """Review Focus 3: the thumb releases the latch. The tail slot is empty, and the blade,
+    as an end-loaded cantilever from Y root_len loaded at the pad middle, deflected by
+    (hook overlap + 0.1) at the catch, stays inside the gap behind it."""
+    q = lambda a: val(f, a)
+    half_body = (q("N")*q("pitch") + q("clr_x"))/2 + q("wall_side")
+    h_body = q("floor_t") + q("house_h") + q("clr_z") + q("wall_roof")
+    x_blade_out = half_body + q("blade_gap") + q("blade_t")
+    _empty(sf, _box(half_body - q("wall_step"), half_body, q("wall_step_y"), q("blade_end"),
+                    0, h_body), "tail slot")
+    root = q("root_len")
+    overlap = x_blade_out + q("hook_h") - (x_blade_out + q("clr_mate"))
+    delta = overlap + 0.1
+    a = q("hook_dist")                              # root to the catch face
+    load_y = (q("pad_y0") + q("blade_end"))/2
+    L = load_y - root
+
+    def shape_fn(x):                                # P/(6 EI) = 1
+        return x*x*(3*L - x) if x <= L else L*L*(3*x - L)
+
+    def defl(y):
+        return delta*shape_fn(y - root)/shape_fn(a)
+
+    def gap(y):
+        return q("blade_gap") + (q("wall_step") if y > q("wall_step_y") + 1e-9 else 0.0)
+
+    ys = [root + i*(q("blade_end") - root)/500 for i in range(501)] + [q("wall_step_y")]
+    worst = min(ys, key=lambda y: gap(y) - defl(y))
+    for y in (q("y_catch") - q("hook_flat"), q("y_catch"), q("wall_step_y"), load_y, q("blade_end")):
+        print("release: Y %.2f deflection %.3f, gap %.2f" % (y, defl(y), gap(y)))
+    print("release: delta at catch %.3f, load at Y %.2f, smallest margin %.3f at Y %.2f"
+          % (delta, load_y, gap(worst) - defl(worst), worst))
+    assert gap(worst) - defl(worst) > 0, ("blade does not reach release", worst, defl(worst))
+    # The whole hook flat leaves the window (its front end moves least).
+    front = defl(q("y_catch") - q("hook_flat"))
+    assert front >= overlap, ("hook flat front stays in the window", front, overlap)
+    # Root strain for this load case (the load is at the pad, not at the hook).
+    strain = 3*q("blade_t")*delta*L/shape_fn(a)
+    print("release: root strain with the load at the pad %.4f" % strain)
+    assert strain <= 0.020
+
+
+def latch_features(f, m, sf, sm):
+    """Root fillet, hook and ridges are there; the window has wall around it."""
+    q = lambda a: val(f, a)
+    half_body = (q("N")*q("pitch") + q("clr_x"))/2 + q("wall_side")
+    h_body = q("floor_t") + q("house_h") + q("clr_z") + q("wall_roof")
+    x_in = half_body + q("blade_gap")
+    x_out = x_in + q("blade_t")
+    x_sock = x_out + q("clr_mate")
+    y_catch = q("root_len") + q("hook_dist")
+    zm = h_body/2
+    # Concave root fillet in the slot corner (x_blade_in, root_len).
+    r, yr, u = q("root_fillet"), q("root_len"), 2**-0.5
+    xc, yc = x_in - r, yr + r
+    for z in (0.05, zm, h_body - 0.05):
+        assert inside(sf, V(x_in - 0.05, yr + 0.05, z)), "root fillet: corner"
+        assert inside(sf, V(xc + (r + 0.05)*u, yc - (r + 0.05)*u, z)), "root fillet: outside arc"
+        assert not inside(sf, V(xc + (r - 0.05)*u, yc - (r - 0.05)*u, z)), "root fillet: inside arc"
+    # Hook: flat of height hook_h, inset in Z, ramp in front, nothing behind the catch.
+    tip, mid = x_out + q("hook_h"), y_catch - q("hook_flat")/2
+    z0, z1 = q("hook_inset"), h_body - q("hook_inset")
+    _full(sf, _box(x_out, tip, y_catch - q("hook_flat"), y_catch, z0, z1), "hook flat")
+    _empty(sf, _box(x_out, tip, y_catch, q("pad_y0"), 0, h_body), "behind the catch face")
+    for lo, hi in ((0, z0), (z1, h_body)):
+        _empty(sf, _box(x_out, tip, yr, q("pad_y0"), lo, hi), "hook Z inset")
+    y_ramp = y_catch - q("hook_flat") - q("hook_ramp")
+    _empty(sf, _box(x_out, tip, yr, y_ramp, 0, h_body), "before the ramp")
+    ya = y_ramp + q("hook_ramp")/2
+    assert inside(sf, V(x_out + q("hook_h")/2 - 0.05, ya + 0.05, zm)), "hook ramp: under"
+    assert not inside(sf, V(x_out + q("hook_h")/2 + 0.05, ya - 0.05, zm)), "hook ramp: over"
+    assert not inside(sf, V(tip + 0.05, mid, zm)), "hook too high"
+    # Two thumb ridges, full height, with a gap between them.
+    face = x_out + q("pad_out")
+    for k in (0, 1):
+        y0 = q("ridge_y") + k*q("ridge_step")
+        _full(sf, _box(face, face + q("ridge_h"), y0, y0 + q("ridge_w"), 0, h_body), "ridge %d" % k)
+    gap_y = q("ridge_y") + q("ridge_w") + 0.01
+    _empty(sf, _box(face, face + q("ridge_h"), gap_y, q("ridge_y") + q("ridge_step") - 0.01,
+                    0, h_body), "between the ridges")
+    # Window: wall in front of it, behind it, above and below.
+    x_wall = x_sock + q("sock_wall")
+    wz0, wz1 = z0 - q("clr_axial"), z1 + q("clr_axial")
+    wy0, wy1 = q("win_front"), y_catch + q("clr_axial")
+    _full(sm, _box(x_sock, x_wall, wy1, q("sock_depth"), wz0, wz1), "wall behind the window")
+    _full(sm, _box(x_sock, x_wall, 0, wy0, wz0, wz1), "wall before the window")
+    _full(sm, _box(x_sock, x_wall, wy0, wy1, 0, wz0), "wall under the window")
+    _full(sm, _box(x_sock, x_wall, wy0, wy1, wz1, h_body), "wall over the window")
+
+
+def stage4(f, m):
+    sf, sm = shape(f), shape(m)
+    q = lambda a: val(f, a)
+    half_body = (q("N")*q("pitch") + q("clr_x"))/2 + q("wall_side")
+    h_body = q("floor_t") + q("house_h") + q("clr_z") + q("wall_roof")
+    x_blade_in = half_body + q("blade_gap")
+    x_blade_out = x_blade_in + q("blade_t")
+    x_sock_pos = x_blade_out + q("clr_mate")
+    x_out_pos = x_sock_pos + q("sock_wall")
+    y_catch = q("root_len") + q("hook_dist")
+    assert m.getObject("L4_M_slits_pocket") is not None, "no male slit feature"
+    _empty(sf, _box(half_body, x_blade_in, q("root_len") + q("root_fillet"), q("blade_end"),
+                    0, h_body), "latch slot")
+    _empty(sm, _box(x_sock_pos, x_out_pos, q("win_front"), y_catch + q("clr_axial"),
+                    q("hook_inset") - q("clr_axial"),
+                    h_body - q("hook_inset") + q("clr_axial")), "window")
+    for dy, held in ((0.1, False), (0.5, True)):    # the latch holds after the axial play
+        p = sf.copy(); p.translate(V(0, dy, 0))
+        v = p.common(sm).Volume
+        print("female pulled +Y %.1f: common %.4f" % (dy, v))
+        assert (v > 0.05) if held else (v < 1e-6), ("pulled", dy, v)
+    overlap = x_blade_out + q("hook_h") - x_sock_pos
+    strain = 1.5*q("blade_t")*0.8/q("hook_dist")**2
+    print("hook overlap %.3f, blade root strain %.4f" % (overlap, strain))
+    assert 0.5 - 1e-9 <= overlap <= q("blade_gap") - 0.4 + 1e-9, ("hook overlap", overlap)
+    assert strain <= 0.02
+    assert q("pad_y0") > q("sock_depth"), "pad front is not behind the socket mouth"
+    assert x_blade_out + q("pad_out") - x_out_pos >= 1.5, "pad face too close to the socket"
+    latch_features(f, m, sf, sm)
+    latch_release(f, sf)
+    for d, s, sg in ((f, sf, 1), (m, sm, -1)):
+        tongue_checks(d, s, sg)
+
+
+STAGES = {1: stage1, 2: stage2, 3: stage3, 4: stage4}

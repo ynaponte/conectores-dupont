@@ -4,7 +4,14 @@ XY_Plane sketch: local (x, y) = global (X, Y).
 XZ_Plane sketch: local (x, y) = global (X, Z).
 YZ_Plane sketch: local (x, y) = global (Y, Z).
 """
-from .lib import hide_sketches, oname, pad, pocket, poly_sketch, rect, val
+import math
+
+import FreeCAD as App
+import Part
+import Sketcher
+
+from .lib import (evaluate, hide_sketches, oname, pad, plane, pocket, poly_sketch, rect,
+                  sheet_expr, val)
 
 # Frequent alias expressions
 Z_CAV_TOP = "floor_t + H_cav"
@@ -160,6 +167,60 @@ def stage3_cavities(body):
     pocket(body, "C3_F_step_pocket", sk, "H_body", reverse=True)
 
 
+def root_fillet_sketch(body, name):
+    """Concave fillet, radius root_fillet, in the slot corner (x_blade_in, root_len) of
+    the blade root (XY). Corner -> B (on the root block face) -> arc -> A (on the blade
+    inner face) -> corner. Arc center (x_blade_in - r, root_len + r)."""
+    doc = body.Document
+    sk = body.newObject("Sketcher::SketchObject", oname(name))
+    sk.AttachmentSupport = [(plane(body, "XY_Plane"), "")]
+    sk.MapMode = "FlatFace"
+    x, y, r = (evaluate(doc, e) for e in ("x_blade_in", "root_len", "root_fillet"))
+    V = App.Vector
+    g0 = sk.addGeometry(Part.LineSegment(V(x, y, 0), V(x - r, y, 0)))
+    circ = Part.Circle(V(x - r, y + r, 0), V(0, 0, 1), r)
+    g1 = sk.addGeometry(Part.ArcOfCircle(circ, -math.pi / 2, 0.0))      # B -> A
+    g2 = sk.addGeometry(Part.LineSegment(V(x, y + r, 0), V(x, y, 0)))
+    C = Sketcher.Constraint
+    for a, pa, b, pb in ((g0, 2, g1, 1), (g1, 2, g2, 1), (g2, 2, g0, 1)):
+        sk.addConstraint(C("Coincident", a, pa, b, pb))
+    dims = [
+        (C("DistanceX", -1, 1, g0, 1, x), "x_blade_in"),                    # corner
+        (C("DistanceY", -1, 1, g0, 1, y), "root_len"),
+        (C("DistanceX", -1, 1, g1, 3, x - r), "x_blade_in - root_fillet"),  # arc center
+        (C("DistanceY", -1, 1, g1, 3, y + r), "root_len + root_fillet"),
+        (C("Radius", g1, r), "root_fillet"),
+        (C("DistanceX", -1, 1, g1, 1, x - r), "x_blade_in - root_fillet"),  # B under the center
+        (C("DistanceY", -1, 1, g1, 2, y + r), "root_len + root_fillet"),    # A level with it
+    ]
+    for c, e in dims:
+        i = sk.addConstraint(c)
+        sk.setExpression("Constraints[%d]" % i, sheet_expr(e))
+    doc.recompute()
+    return sk
+
+
+def stage4_latches(body):
+    """Blade root fillet, hook and thumb-pad ridges; then the tongues."""
+    pad(body, "L4_F_fillet_pad", root_fillet_sketch(body, "L4_F_fillet"), "H_body")
+    # Hook on the blade +X face, inset in Z. The ramp leads (low Y), the catch face is at
+    # y_catch.
+    sk = poly_sketch(body, "L4_F_hook", "XY_Plane", [[
+        ("x_blade_out", "y_catch - hook_flat - hook_ramp"),
+        ("x_blade_out + hook_h", "y_catch - hook_flat"),
+        ("x_blade_out + hook_h", "y_catch"),
+        ("x_blade_out", "y_catch"),
+    ]], offset="hook_inset")
+    pad(body, "L4_F_hook_pad", sk, "H_body - 2*hook_inset")
+    face = "x_blade_out + pad_out"
+    sk = poly_sketch(body, "L4_F_ridges", "XY_Plane", [
+        rect(face, face + " + ridge_h", y0, y0 + " + ridge_w")
+        for y0 in ("ridge_y", "ridge_y + ridge_step")
+    ])
+    pad(body, "L4_F_ridges_pad", sk, "H_body")
+    tongue_features(body, "F", +1)
+
+
 def tongue_features(body, tag, sg):
     """Slits, floor removal, tongue hooks and nail steps. sg = +1 female, -1 male (Y -> -Y).
     Shared by female and male: the male values are the female values mirrored in Y."""
@@ -257,6 +318,8 @@ def build(doc, stage):
         stage2_blocking(body)
     if stage >= 3:
         stage3_cavities(body)
+    if stage >= 4:
+        stage4_latches(body)
     if stage >= 2:
         hide_sketches(doc)
     return body
