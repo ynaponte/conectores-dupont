@@ -65,10 +65,10 @@ tongue_w=2.04  tongue_len=10.0  tongue_hook_h=0.6  tongue_hook_flat=0.3  tongue_
 body_len=17.0  relief_len=4.0  tie_w=2.6  tie_d=0.6
 arm_w=5.0  arm_t=1.0  arm_gap=2.0  root_len=1.0  arm_free=16.0
 hook_dist=9.0  hook_h=0.9  hook_flat=0.5  hook_ramp=1.7  pad_start=13.5  pad_h=0.4
-fin_gap=0.5  fin_t=1.0  fin_step_y=12.8
+fin_gap=0.5  fin_t=1.0  fin_end_y=12.8  tongue_rake=8 (degrees)
 sock_depth=12.5  sock_floor=1.0  sock_wall=1.2  sock_roof=1.2
 win_front=7.6  win_rear=10.2  win_extra=0.6
-rib_t=0.4  chamfer_bed=0.3  mark_size=1.6  mark_h=0.4
+rib_t=0.5  chamfer_bed=0.3  mark_size=1.6  mark_h=0.4
 pad_len=0.8  pad_step=1.8  nail_l=0.6  nail_h=0.4  root_fillet=0.5  rib_gap=0.5
 mark_yf=13.5  mark_ym=1.0  mark_insf=1.18  mark_insm=1.98
 ```
@@ -97,7 +97,8 @@ Derived cells (spreadsheet formulas):
 | mark_xm | −(W_out/2 − mark_insm) | −5.8 | −7.07 |
 | arm_rib_y | y_arm_end − 0.5 | 16.5 | 16.5 |
 | t_rib_y | y_t_catch + nail_h | 15.4 | 15.4 |
-| tie_y0 | body_len + 1.0 | 18.0 | 18.0 |
+| tie_y0 | body_len + 0.6 | 17.6 | 17.6 |
+| x_sock_top | max(fin_half + clr_mate, W_body/2 + clr_mate − (z_sock_top − H_body − clr_mate)) | 4.2 | 4.85 |
 
 The numbers in "Geometry" are values for reference. In sketches, use the aliases. If a value has no alias, add one and report it.
 
@@ -109,15 +110,15 @@ The numbers in "Geometry" are values for reference. In sketches, use the aliases
 - Cavity: X ±W_cav/2, Z floor_t to floor_t+H_cav, Y lip_t to body_len.
 - Lip aperture, Y 0 to lip_t: X ±W_cav/2, Z floor_t+lip_in to floor_t+H_cav−lip_in.
 - Relief walls: Y body_len to body_len+relief_len, X from ±W_cav/2 to ±W_body/2, Z 0 to H_body.
-- Tie notches: in each relief wall, top and bottom, depth tie_d, width tie_w, Y 18.0 to 20.6.
+- Tie notches: in each relief wall, top and bottom, depth tie_d, width tie_w, Y 17.6 to 20.2.
 - Root block: X ±arm_w/2, Y 0 to root_len, Z H_body to z_arm_top.
 - Arm: X ±arm_w/2, Y root_len to y_arm_end, Z z_arm_bot to z_arm_top.
 - Arm hook, YZ points: (y_arm_catch−hook_flat−hook_ramp, z_arm_top) → (y_arm_catch−hook_flat, z_arm_top+hook_h) → (y_arm_catch, z_arm_top+hook_h) → (y_arm_catch, z_arm_top).
 - Pad: two ridges, pad_h high, 0.8 long, at Y pad_start and pad_start+1.8. Width arm_w.
-- Fins: |X| from fin_half−fin_t to fin_half. Z from H_body to z_arm_top for Y 0 to fin_step_y. Z to z_arm_top+pad_h for Y fin_step_y to body_len.
+- Fins: |X| from fin_half−fin_t to fin_half. Z from H_body to z_arm_top, Y 0 to fin_end_y. No fin material behind fin_end_y: nothing stands beside the thumb pad.
 - Tongue slits: N+1 slits, width pitch−tongue_w, center X = (k − N/2)·pitch for k = 0..N. Y y_t_root to y_t_end. Z 0 to floor_t.
 - Floor removal: Y y_t_end to body_len, full cavity width, Z 0 to floor_t.
-- Tongue hooks (N), width tongue_w, center X = (i − (N−1)/2)·pitch. YZ points: (y_t_catch, floor_t) → (y_t_catch, floor_t+tongue_hook_h) → (y_t_catch+tongue_hook_flat, floor_t+tongue_hook_h) → (y_t_catch+tongue_hook_flat+tongue_ramp, floor_t).
+- Tongue hooks (N), width tongue_w, center X = (i − (N−1)/2)·pitch. The catch face is raked by tongue_rake so that its top leans toward the housing (d = tongue_hook_h·tan(tongue_rake)). YZ points: (y_t_catch, floor_t) → (y_t_catch−d, floor_t+tongue_hook_h) → (y_t_catch+tongue_hook_flat, floor_t+tongue_hook_h) → (y_t_catch+tongue_hook_flat+tongue_ramp, floor_t).
 - Nail step: under each tongue end, Y y_t_end−0.6 to y_t_end, Z 0 to 0.4, removed.
 - Arm rib: X ±arm_w/2, Y 16.5 to 16.5+rib_t, Z H_body to z_arm_bot.
 
@@ -129,7 +130,7 @@ The numbers in "Geometry" are values for reference. In sketches, use the aliases
 - Under-tongue recess: X ±W_cav/2, Y −body_len to −y_t_root, Z z_out_bot to 0, removed. The relief walls also go down to z_out_bot.
 - Socket outer: X ±W_out/2, Z z_out_bot to z_out_top, Y 0 to sock_depth.
 - Socket inner, lower: X ±(W_body/2+clr_mate), Z −clr_mate to H_body+clr_mate.
-- Socket inner, channel: |X| ≤ fin_half+clr_mate, Z H_body+clr_mate to z_sock_top.
+- Socket inner, upper: no flat shoulder (it would print as an unsupported overhang). One sloped edge, 45° or steeper, goes from (±(W_body/2+clr_mate), H_body+clr_mate) to (±x_sock_top, z_sock_top). The inner profile is one 6-vertex loop.
 - Window: X ±(arm_w+win_extra)/2, Y win_front to win_rear, through the socket roof.
 - Tongue rib (in front of the nail step, it must touch the tongues): Y −15.8 to −15.8+rib_t, Z z_out_bot to 0, X ±(W_cav/2−0.5).
 
@@ -226,7 +227,9 @@ def stage1(f, m):
 
 **Interfaces — Produces:** `build(doc, stage)` keeps stage 1 sketches and adds `B2_*` sketches and pads.
 
-Blocking is outer volumes only: female body, relief length, root block, arm and fins as plain prisms (fins at z_arm_top). Male rear body, bulkhead and socket as solid prisms. No cavity, hook, slit or window.
+First add the stage 1 sketch `S1_F_fin` (YZ): the stepped fin profile, with the body roof and the arm outline as construction lines. `checks.stage1` asserts that it is fully constrained, with Y 0 to 17 and zmax 7.95.
+
+Blocking is outer volumes only: female body, relief length, root block, arm, and the fins with their step (the step is part of blocking). Male rear body, bulkhead and socket as solid prisms. No cavity, hook, slit or window.
 
 - [ ] **Step 1: Write `checks.stage2`**
 
@@ -238,6 +241,9 @@ def stage2(f, m):
     assert close(bf.XLength, W) and close(bf.YMin, 0) and close(bf.YMax, 21) and close(bf.ZMin, 0) and close(bf.ZMax, 7.95)
     assert close(bm.XLength, val(m,"W_out")) and close(bm.YMin, -21) and close(bm.YMax, 12.5)
     assert close(bm.ZMin, -1.2) and close(bm.ZMax, 9.35)
+    assert inside(shape(f), V(3.5, 6.0, 7.5))            # fin, inside the socket
+    assert not inside(shape(f), V(3.5, 15.0, 7.5))       # fin lowered at the pad
+    assert inside(shape(f), V(3.5, 15.0, 6.5))
 ```
 
 - [ ] **Step 2:** Run stage 2. Expected: FAIL.
@@ -285,7 +291,7 @@ def stage3(f, m):
 
 **Files:** Modify `female.py`, `male.py`, `checks.py`.
 
-Add `L4_*` sketches: arm hook, pad ridges, fin step, window, tongue slits, floor removal, tongue hooks, nail steps. Add a 0.5 mm fillet or 45° chamfer at the arm root (lower corner). If a fillet breaks a check, report it.
+Add `L4_*` sketches: arm hook, pad ridges, window, tongue slits, floor removal, tongue hooks, nail steps. Add a 0.5 mm fillet or 45° chamfer at the arm root (lower corner). If a fillet breaks a check, report it.
 
 - [ ] **Step 1: Write `checks.stage4`** (start with `stage3(f, m)`)
 
@@ -317,13 +323,20 @@ Also assert `close(shape(f).BoundBox.ZMax, 8.85)`.
 
 **Files:** Modify `female.py`, `male.py`, `checks.py`, `run.py`. Create `coupon.py`.
 
-**Interfaces — Produces:** `coupon.build(doc, clr)` — female body only (no arm, no fins), `N=2`, `clr_x=clr`, `clr_z` unchanged, with 1, 2 or 3 notches for clr 0.15, 0.25, 0.35. `run.coupons()` saves `cad/coupon.FCStd` with three bodies.
+**Interfaces — Produces:** `coupon.build(doc, clr)` — female body only (no arm, no fins), `N=5` (the widest roof bridge), `clr_x=clr`, `clr_z` unchanged, with 1, 2 or 3 notches for clr 0.15, 0.25, 0.35. `run.coupons()` saves `cad/coupon.FCStd` with three bodies.
 
 Add `D5_*` sketches:
 - Tie notches.
 - Arm rib (Y from arm_rib_y) and tongue rib (female frame Y from t_rib_y, mirrored on the male).
 - Pin-1 mark: triangle, side mark_size, height mark_h. Female: on the body top, X center mark_xf, Y from mark_yf. Male: on the socket roof, X center mark_xm, Y from mark_ym.
 - Bed chamfer chamfer_bed on bottom edges (female Z = 0, male Z = z_out_bot), slit edges included. If a chamfer fails, report the edges. Do not skip it silently.
+
+**Latch coupon (user request):** `coupon.build_latch()` makes a short mating pair with `N=4` (with N=2 the fins are wider than the body): the female part at stage 5 (it needs the arm rib to print), and the male part at stage 5 with all material at Y < −3.0 removed. `run.coupons()` also saves `cad/coupon_latch_female.FCStd` and `cad/coupon_latch_male.FCStd`. Checks: each is one valid solid; mated interference is zero; the female moved 0.5 in +Y interferes.
+
+- [ ] **Step 0:** In `checks.stage1`, compute the expected widths from `Params` (N, pitch, clr_x, wall_side, clr_mate, sock_wall), not from literals. Without this, the override test fails.
+
+- [ ] **Step 0b (check policy):** `run.main` runs earlier checks on the final documents. Make each earlier check stay true, or run it on the tip feature of its own stage. The tongue rib is inside the stage 4 "male recess" empty probe, the bed chamfer changes the "full beam" probes, and the male mark raises ZMax. Do not delete an invariant: add a whole-body bounding box check for each part at stage 5.
+- [ ] **Step 0c (ramp probes):** add point probes 0.05 on each side of the sloped face of the arm hook and of one tongue hook on each part.
 
 - [ ] **Step 1: Write `checks.stage5`** (start with `stage4(f, m)`)
 
@@ -347,11 +360,11 @@ Add `D5_*` sketches:
 
 **Files:** Modify `run.py`, `checks.py`. Create `stl/`, `README.md` (Portuguese).
 
-**Interfaces — Produces:** `run.export()` — build stage 6 for N=4 and N=5, write `stl/dupont_{n}v_{female|male}.stl` and `stl/coupon.stl`, each moved so that ZMin = 0.
+**Interfaces — Produces:** `run.export()` — build stage 6 for N=4 and N=5, write `stl/dupont_{n}v_{female|male}.stl`, `stl/coupon.stl` and `stl/coupon_latch_{female|male}.stl`, each moved so that ZMin = 0.
 
 - [ ] **Step 1: Write `checks.stage6`:** `stage5(f, m)`, then for each exported mesh assert `mesh.isSolid()`, `not mesh.hasNonManifolds()`, and `abs(mesh.BoundBox.ZMin) < 1e-3`. Use linear deflection 0.01 mm.
 - [ ] **Step 2:** Run `run.export()`. Expected: FAIL.
 - [ ] **Step 3:** Write `export()` and `README.md`. README content: parts list, print settings (PLA, 0.4/0.1, floor on bed, no supports, remove ribs), assembly, release, pin-1 order for I2C, and limits (not tested for cycles or pull force; not sealed).
-- [ ] **Step 4:** Run `run.export()`. Expected: PASS for N=4 and N=5; five STL files.
+- [ ] **Step 4:** Run `run.export()`. Expected: PASS for N=4 and N=5; seven STL files.
 - [ ] **Step 5:** Commit. Message: `feat: stage 6 variants and STL export`.
 - [ ] **Step 6: STOP.** Show the four parts. Report the measured bounding boxes. Wait for the user.

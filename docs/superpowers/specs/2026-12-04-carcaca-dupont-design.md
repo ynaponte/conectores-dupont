@@ -62,12 +62,15 @@ X = largura (fileira de vias). Y = direção de acoplamento. Z = altura (trava e
 - Lábio frontal de 0,8 mm, avançando 0,45 mm em cima e embaixo, como batente da capinha.
 - Linguetas no piso, uma por via: 2,04 mm de largura (fendas de 0,5), 1,0 de
   espessura, ~10 mm de braço, raiz à frente e ponta atrás. Gancho de 0,6 mm
-  atrás da face traseira da capinha, com folga axial de 0,2. Rebaixo para unha na ponta.
+  atrás da face traseira da capinha, com folga axial de 0,2. Rebaixo para unha na ponta. A face de retenção
+  do gancho é inclinada 8° para a tração puxar a lingueta para dentro (folga axial
+  no topo ~0,12 mm).
 - Trava de acoplamento no topo: braço de 5 × 1,0 mm, raiz junto à face frontal,
   ~16 mm de comprimento. Gancho de 0,9 mm a 9 mm da raiz, rampa na frente e
   face de retenção vertical atrás. Área do polegar entre 12,5 e 16 mm. Vão de
   2,0 mm sob o braço, que também limita o excesso de curso.
-- Abas laterais ao braço, contra enganchamento.
+- Abas laterais ao braço, contra enganchamento, só até a boca do bocal (12,8 mm).
+  Ao lado da área do polegar não há abas, para não interferirem na soltura.
 - Alívio de tração: laterais prolongadas 4 mm atrás, com entalhes para linha ou
   abraçadeira de 2,5 mm.
 
@@ -91,7 +94,8 @@ X = largura (fileira de vias). Y = direção de acoplamento. Z = altura (trava e
 ### Polaridade
 
 O bocal segue o perfil em "T" do plugue (corpo largo embaixo, trava e abas mais
-estreitas em cima), então não entra invertido. Marca em relevo no pino 1 nas duas peças.
+estreitas em cima), então não entra invertido. O ombro interno do bocal é
+inclinado (45° ou mais) para imprimir sem suporte. Marca em relevo no pino 1 nas duas peças.
 
 ## Esforços estimados nas travas (viga em balanço, PLA E ≈ 3,5 GPa)
 
@@ -114,7 +118,7 @@ comprimento acoplado.
 - Camada de 0,1 mm.
 - Deitada, piso na mesa. As tensões de flexão ficam ao longo das camadas.
 - Sob o braço da fêmea e sob as linguetas do macho: uma nervura destacável de
-  0,4 mm na ponta livre, para imprimir o vão como ponte, sem suporte do fatiador.
+  0,5 mm na ponta livre, para imprimir o vão como ponte, sem suporte do fatiador.
 - Chanfro de 0,3 mm nas arestas da mesa (compensa pé de elefante nas fendas).
 - Corpo de prova antes das peças finais: três folgas laterais de cavidade (0,15 /
   0,25 / 0,35) com linguetas. A folga em altura fica em 0,25: acima disso a

@@ -1,3 +1,4 @@
 *.FCBak
 *.FCStd1
 .claude/settings.local.json
+__pycache__/
