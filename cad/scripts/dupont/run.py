@@ -4,6 +4,7 @@ import shutil
 import tempfile
 
 import FreeCAD as App
+import Part
 
 from . import checks, female, male
 from .lib import SHEET, new_doc, params_sheet, shape
@@ -45,10 +46,12 @@ def main(stage, n=4, overrides=None, save=True, suffix=None):
     return f, m
 
 
-# The stage-5 features of each part. The last one must be the Body tip.
+# The stage-5 features of each part. The last one must be the Body tip, the second one the
+# tip of the Tabs body.
 STAGE5 = {
-    "female": ("D5_F_tabs_pad", "D5_F_tie_pocket", "D5_F_mark_pad"),
-    "male": ("D5_M_tabs_pad", "D5_M_tie_pocket", "D5_M_tie_pos_pocket", "D5_M_mark_pad"),
+    "female": ("D5_F_tabs_pad", "D5_F_tabs_edge_pad", "D5_F_tie_pocket", "D5_F_mark_pad"),
+    "male": ("D5_M_tabs_pad", "D5_M_tabs_edge_pad", "D5_M_tie_pocket", "D5_M_tie_pos_pocket",
+             "D5_M_mark_pad"),
 }
 
 
@@ -61,14 +64,16 @@ def _check_stage5(doc, part, what):
         o = doc.getObject(name)
         assert o is not None and not getattr(o, "Suppressed", False), (
             "%s: not a stage-5 part, no feature %s" % (what, name))
-    tip = doc.getObject("Body").Tip
-    assert tip is not None and tip.Name == STAGE5[part][-1], (
-        "%s: not a stage-5 part, the tip is %s" % (what, tip and tip.Name))
+    for body, last in (("Body", STAGE5[part][-1]), ("Tabs", STAGE5[part][1])):
+        o = doc.getObject(body)
+        tip = o and o.Tip
+        assert tip is not None and tip.Name == last, (
+            "%s: not a stage-5 part, the tip of %s is %s" % (what, body, tip and tip.Name))
 
 
 def _signature(doc):
     """(texts, numbers) that two loads of the same part share: the Params cells and the
-    size, place and topology of the body."""
+    size, place and topology of the body and of the tabs."""
     sh, shp = doc.getObject(SHEET), shape(doc)
     cells = sorted(c for c in sh.getUsedCells() if c.startswith("B"))
     texts = [(c, sh.getContents(c)) for c in cells]
@@ -77,6 +82,10 @@ def _signature(doc):
     numbers += [shp.Volume, shp.Area, com.x, com.y, com.z,
                 b.XMin, b.XMax, b.YMin, b.YMax, b.ZMin, b.ZMax,
                 len(shp.Faces), len(shp.Edges), len(shp.Vertexes)]
+    tabs = doc.getObject("Tabs").Shape
+    t = tabs.BoundBox
+    numbers += [tabs.Volume, tabs.Area, len(tabs.Solids),
+                t.XMin, t.XMax, t.YMin, t.YMax, t.ZMin, t.ZMax]
     return texts, numbers
 
 
@@ -86,8 +95,9 @@ def _same(a, b):
 
 
 def _saved_shape(name, part, tmp):
-    """The body of the saved stage-5 file cad/<name>.FCStd, read from a copy of the file in
-    tmp. Refuses a file or an open document of that name that is not up to date."""
+    """The print pieces [part, tab, tab, ...] of the saved stage-5 file cad/<name>.FCStd,
+    read from a copy of the file in tmp. Refuses a file or an open document of that name
+    that is not up to date."""
     path = os.path.join(CAD_DIR, name + ".FCStd")
     assert os.path.isfile(path), "%s: not saved" % path
     opened = App.listDocuments().get(name)
@@ -107,6 +117,9 @@ def _saved_shape(name, part, tmp):
         _check_stage5(doc, part, name + " (saved file)")
         shp = shape(doc).copy()
         assert shp.isValid() and len(shp.Solids) == 1, "%s: body not one valid solid" % name
+        tabs = [t.copy() for t in doc.getObject("Tabs").Shape.Solids]
+        assert tabs and all(t.isValid() for t in tabs), "%s: no valid tabs" % name
+        assert all(t.distToShape(shp)[0] > 0.05 for t in tabs), "%s: a tab touches" % name
         if opened is not None:
             assert _same(_signature(opened), _signature(doc)), (
                 "%s: the open document differs from the saved file, save or close it" % name)
@@ -114,15 +127,17 @@ def _saved_shape(name, part, tmp):
         App.closeDocument(doc.Name)
         if active in App.listDocuments():
             App.setActiveDocument(active)
-    return shp
+    return [shp.Solids[0]] + tabs
 
 
-def _write_stl(name, shp, path):
-    """Mesh shp into path. Asserts that the mesh, and the file read back, is one closed
-    manifold with the size of the body."""
+def _write_stl(name, solids, path):
+    """Mesh the pieces into one STL at path. Asserts that the mesh, and the file read back,
+    is closed and manifold, with one component per piece and the size of the pieces."""
     import Mesh
     import MeshPart
+    shp = Part.makeCompound(solids)
     bb = shp.BoundBox
+    volume = sum(x.Volume for x in solids)
     mesh = MeshPart.meshFromShape(Shape=shp, LinearDeflection=LINEAR_DEFLECTION, Relative=False)
     mesh.write(path)
     back = Mesh.Mesh(path)
@@ -131,19 +146,21 @@ def _write_stl(name, shp, path):
         assert mm.isSolid(), "%s %s: not closed" % (name, what)
         assert not mm.hasNonManifolds(), "%s %s: non-manifold" % (name, what)
         assert not mm.hasSelfIntersections(), "%s %s: self-intersections" % (name, what)
-        assert mm.countComponents() == 1, "%s %s: more than one piece" % (name, what)
+        assert mm.countComponents() == len(solids), (name, what, "pieces", mm.countComponents())
         got = (mb.XMin, mb.XMax, mb.YMin, mb.YMax, mb.ZMin, mb.ZMax)
         want = (bb.XMin, bb.XMax, bb.YMin, bb.YMax, bb.ZMin, bb.ZMax)
         assert all(abs(a - b) < 1e-3 for a, b in zip(got, want)), (name, what, got, want)
-        assert abs(mm.Volume - shp.Volume) < 1e-3*shp.Volume, (name, what, "volume", mm.Volume)
+        assert abs(mm.Volume - volume) < 1e-3*volume, (name, what, "volume", mm.Volume)
     assert back.CountFacets == mesh.CountFacets, name
-    print("stl %s: %d facets, bbox %.2f x %.2f x %.2f, volume %.1f mm3"
-          % (name, mesh.CountFacets, bb.XLength, bb.YLength, bb.ZLength, mesh.Volume))
+    print("stl %s: %d pieces, %d facets, bbox %.2f x %.2f x %.2f, volume %.1f mm3"
+          % (name, len(solids), mesh.CountFacets, bb.XLength, bb.YLength, bb.ZLength,
+             mesh.Volume))
 
 
 def export(n=4):
-    """Write stl/dupont_{n}v_{female|male}.stl from the saved stage-5 files, in the model
-    orientation and position (the 45 degree roll is a slicer step).
+    """Write stl/dupont_{n}v_{female|male}.stl (the part and its loose tabs) from the saved
+    stage-5 files, in the model orientation and position (turning the part onto its -X face
+    is a slicer step).
 
     Both meshes are written and checked in a temporary folder first: the files in stl/ are
     replaced only when both parts pass."""

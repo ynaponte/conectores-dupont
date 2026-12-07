@@ -571,49 +571,72 @@ def stage4(f, m):
     latch_features(f, m, sf, sm)
     latch_release(f, sf)
     for d, s, sg in ((f, sf, 1), (m, sm, -1)):
-        tongue_checks(d, broken(d, s, sg), sg)      # tongues are free with the tabs broken
+        tongue_checks(d, s, sg)
 
 
 def tab_boxes(d, sg):
-    """The (N + 1)*tab_n break-off tabs as boxes, slit by slit (k = 0..N, j = 1..tab_n):
-    full slit width, tab_t along Y, Z 0..tab_h. sg: +1 female, -1 male (Y -> -Y).
-    Values from the primitive Params."""
+    """The expected break-off tabs, slit by slit (k = 0..N): tab_n equally spaced ones and
+    one more that ends tab_gap short of the tongue tip.
+    loose plates, tab_gap short of both slit faces in X, tab_t along Y, Z 0..tab_h. The two
+    outer slits have the side walls over them: there Z stops tab_gap inside on each face.
+    sg: +1 female, -1 male (Y -> -Y). Values from the primitive Params."""
     q = lambda a: val(d, a)
     N, pitch, n = int(round(q("N"))), q("pitch"), int(round(q("tab_n")))
-    sw, t, h = pitch - q("tongue_w"), q("tab_t"), q("tab_h")
+    w = pitch - q("tongue_w") - 2*q("tab_gap")
+    t, h, gap = q("tab_t"), q("tab_h"), q("tab_gap")
     catch = q("lip_t") + q("house_l") + q("clr_axial")
     root, end = catch - q("tongue_len"), catch + q("tongue_tail")
     out = []
     for k in range(N + 1):
         xc = (k - N/2.0)*pitch
-        for j in range(1, n + 1):
-            yc = sg*(root + j*(end - root)/(n + 1))
-            out.append(_box(xc - sw/2, xc + sw/2, yc - t/2, yc + t/2, 0, h))
+        z0, z1 = (gap, h - gap) if k in (0, N) else (0.0, h)
+        ys = [root + j*(end - root)/(n + 1) for j in range(1, n + 1)] + [end - gap - t/2]
+        for yc in (sg*y for y in ys):
+            out.append(_box(xc - w/2, xc + w/2, yc - t/2, yc + t/2, z0, z1))
     return out
 
 
-def broken(d, s, sg):
-    """The part after the tabs are broken off."""
-    return s.cut(Part.Compound(tab_boxes(d, sg)))
-
-
 def tab_checks(d, s, sg):
-    """Each tab is there, and the slit between two tabs is empty."""
+    """The tabs are loose plates in the body "Tabs": right size and place, tab_gap from the
+    part on both slit faces and touching nothing. The part itself has nothing in the slit."""
     part = "female" if sg > 0 else "male"
-    n = int(round(val(d, "tab_n")))
+    q = lambda a: val(d, a)
+    n, gap, h = int(round(q("tab_n"))) + 1, q("tab_gap"), q("tab_h")       # n per slit
+    slit = q("pitch") - q("tongue_w")
+    assert gap >= 0.1 - 1e-9, "the gap is thinner than one 0.1 layer"
+    assert slit - 2*gap >= 0.2 - 1e-9, "the tab is thinner than two 0.1 layers"
+    plates = d.getObject("Tabs")
+    assert plates is not None, part + ": no Tabs body"
+    solids = plates.Shape.Solids
     boxes = tab_boxes(d, sg)
-    assert len(boxes) == (int(round(val(d, "N"))) + 1)*n
+    assert len(solids) == len(boxes) == (int(round(q("N"))) + 1)*n, (
+        part, "tabs: %d, expected %d" % (len(solids), len(boxes)))
     for i, b in enumerate(boxes):
         k, j = divmod(i, n)
         tag = "%s slit %d tab %d" % (part, k, j + 1)
-        assert inside(s, b.BoundBox.Center), tag + ": center is empty"
-        _full(s, b, tag)
-        if j + 1 < n:                           # the same box midway to the next tab
-            mid = b.copy()
-            mid.translate((boxes[i + 1].BoundBox.Center - b.BoundBox.Center)*0.5)
-            _empty(s, mid, tag + ": midway to the next tab")
+        c, bb = b.BoundBox.Center, b.BoundBox
+        hit = [t for t in solids if (t.BoundBox.Center - c).Length < 1e-3]
+        assert len(hit) == 1, tag + ": not there"
+        t = hit[0]
+        tb = t.BoundBox
+        assert t.isValid() and all(close(a, w) for a, w in zip(
+            (tb.XLength, tb.YLength, tb.ZLength), (bb.XLength, bb.YLength, bb.ZLength))), (
+            tag, "size", tb)
+        assert abs(t.Volume - b.Volume) < 1e-6, (tag, "not a full plate", t.Volume)
+        dist = t.distToShape(s)[0]
+        assert close(dist, gap), (tag, "distance to the part", dist)
+        # A slit face on both sides. At the tip the tongue starts above the nail step.
+        z_low = max(bb.ZMin, q("nail_h")) if j == n - 1 else bb.ZMin
+        for z in (z_low + 0.05, bb.ZMax - 0.05):
+            for sx in (-1, 1):
+                assert inside(s, V(c.x + sx*(slit/2 + 0.01), c.y, z)), (tag, "open side", sx, z)
+        _empty(s, _box(c.x - slit/2, c.x + slit/2, bb.YMin, bb.YMax, 0, h), tag + ": slit")
+    assert plates.Shape.common(s).Volume < 1e-9, part + ": a tab overlaps the part"
     ys = [round(sg*b.BoundBox.Center.y, 3) for b in boxes[:n]]
-    print(part, "tab centers |Y|:", ys)
+    b0, b1 = boxes[0].BoundBox, boxes[n].BoundBox       # an outer and an inner slit
+    print(part, "%d loose tabs, X %.2f x Y %.2f x Z %.2f (outer slits Z %.2f), gap %.2f, "
+          "centers |Y| %s" % (len(solids), b1.XLength, b1.YLength, b1.ZLength, b0.ZLength,
+                              gap, ys))
 
 
 def tie_checks(d, s, sg):
@@ -699,29 +722,9 @@ def whole_bbox(f, sf, sm):
               % (part, b.XLength, b.YLength, b.ZLength, s.Volume))
 
 
-def tongue_lines(d, s, sg):
-    """The floating lines that the tabs remove must still be seen without them (the ledge
-    filter and the sample phase do not hide them): the -X bottom edge of each tongue and
-    the wall edge of the outer +X slit."""
-    q = lambda a: val(d, a)
-    part = "female" if sg > 0 else "male"
-    N, pitch = int(round(q("N"))), q("pitch")
-    half_slit = (pitch - q("tongue_w"))/2
-    catch = q("lip_t") + q("house_l") + q("clr_axial")
-    root, nail = catch - q("tongue_len"), catch + q("tongue_tail") - q("nail_l")
-    got = floating_lines(broken(d, s, sg), support_boxes(d, sg))
-    print(part, "floating_lines without the tabs:", got)
-    want = [(k - N/2.0)*pitch + half_slit for k in range(N)] + [N/2.0*pitch + half_slit]
-    assert len(got) == len(want), (part, "tongue lines", got)
-    for (x, z, y0, y1), xw in zip(got, want):
-        lo, hi = sorted((sg*y0, sg*y1))
-        assert close(x, xw) and close(z, 0), (part, "tongue line", x, z, "expected x", xw)
-        assert lo < root + 0.2 and hi > nail - 0.2, (part, "tongue line is short", x, y0, y1)
-
-
 def detail_checks(f, m):
-    """The stage-5 assertions: tabs, tie notches, pin-1 mark, whole bbox, mated common
-    and no floating line outside the support boxes."""
+    """The stage-5 assertions: loose tabs, tie notches, pin-1 mark, whole bbox and mated
+    common."""
     sf, sm = shape(f), shape(m)
     for d in (f, m):
         sks = [o for o in d.Objects
@@ -736,11 +739,6 @@ def detail_checks(f, m):
         mark_checks(d, s, sg)
     whole_bbox(f, sf, sm)
     assert sf.common(sm).Volume < 1e-6, ("mated interference", sf.common(sm).Volume)
-    for d, s, sg in ((f, sf, 1), (m, sm, -1)):
-        rest = floating_lines(s, support_boxes(d, sg))
-        print("female" if sg > 0 else "male", "floating_lines, stage 5, with support boxes:", rest)
-        assert rest == [], ("floating lines outside the support boxes", d.Name, rest)
-        tongue_lines(d, s, sg)
 
 
 def stage5(f, m):

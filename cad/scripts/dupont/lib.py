@@ -134,8 +134,8 @@ def poly_sketch(body, name, plane_role, loops, construction=None, offset=None):
     return sk
 
 
-def _check_feature(feat):
-    """Assert that a PartDesign feature recomputed to one valid solid."""
+def _check_feature(feat, solids=1):
+    """Assert that a PartDesign feature recomputed to the expected number of valid solids."""
     name = feat.Name
     bad = [s for s in feat.State if s in ("Invalid", "Error", "Touched")]
     assert not bad, "%s: recompute failed, State=%s" % (name, list(feat.State))
@@ -143,10 +143,10 @@ def _check_feature(feat):
     shp = feat.Shape
     assert not shp.isNull(), "%s: null shape" % name
     assert shp.isValid(), "%s: invalid shape" % name
-    assert len(shp.Solids) == 1, "%s: %d solids" % (name, len(shp.Solids))
+    assert len(shp.Solids) == solids, "%s: %d solids" % (name, len(shp.Solids))
 
 
-def _extrude(body, type_id, name, sketch, length, symmetric, reverse):
+def _extrude(body, type_id, name, sketch, length, symmetric, reverse, solids=1):
     doc = body.Document
     p = body.newObject(type_id, oname(name))
     p.Profile = sketch
@@ -157,17 +157,17 @@ def _extrude(body, type_id, name, sketch, length, symmetric, reverse):
     p.Reversed = reverse
     sketch.Visibility = False
     doc.recompute()
-    _check_feature(p)
+    _check_feature(p, solids)
     return p
 
 
-def pad(body, name, sketch, length, symmetric=False, reverse=False):
+def pad(body, name, sketch, length, symmetric=False, reverse=False, solids=1):
     """PartDesign Pad of a sketch. length is an alias expression.
 
     symmetric: the pad goes length/2 to each side of the sketch plane
     (total length = length).
     """
-    return _extrude(body, "PartDesign::Pad", name, sketch, length, symmetric, reverse)
+    return _extrude(body, "PartDesign::Pad", name, sketch, length, symmetric, reverse, solids)
 
 
 def pocket(body, name, sketch, length, symmetric=False, reverse=False):

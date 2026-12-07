@@ -34,18 +34,21 @@ def housings_xy(doc):
 
 
 def tab_ys(doc, sg):
-    """(low, high) Y expressions of the tab_n break-off tabs, from the tongue root to the
-    tongue end. sg = +1 female, -1 male (Y -> -Y)."""
+    """(low, high) Y expressions of the break-off tabs of a tongue slit: tab_n equally
+    spaced from the tongue root to the tongue end, then one that ends tab_gap short of the tip.
+    sg = +1 female, -1 male (Y -> -Y)."""
+    n = int(round(val(doc, "tab_n")))
+    centres = ["y_t_root + %d*(y_t_end - y_t_root)/(tab_n + 1)" % j for j in range(1, n + 1)]
+    centres.append("y_t_end - tab_gap - tab_t/2")
     out = []
-    for j in range(1, int(round(val(doc, "tab_n"))) + 1):
-        yc = "y_t_root + %d*(y_t_end - y_t_root)/(tab_n + 1)" % j
+    for yc in centres:
         y0, y1 = "%s - tab_t/2" % yc, "%s + tab_t/2" % yc
         out.append((y0, y1) if sg > 0 else ("-(%s)" % y1, "-(%s)" % y0))
     return out
 
 
 def tab_rects_yz(doc, sg):
-    """The tab_n break-off tab positions in a tongue slit (construction).
+    """The break-off tab positions in a tongue slit (construction).
     sg = +1 female, -1 male (Y -> -Y)."""
     return [rect(y0, y1, "0", "tab_h") for y0, y1 in tab_ys(doc, sg)]
 
@@ -285,17 +288,27 @@ def tongue_features(body, tag, sg):
 
 
 def tabs(body, tag, sg):
-    """Break-off tabs: tab_n in each of the N+1 tongue slits, full slit width, tab_t long,
-    Z 0..tab_h (one XY sketch, pad to +Z). sg = +1 female, -1 male (Y -> -Y)."""
+    """Break-off tabs: tab_n + 1 in each of the N+1 tongue slits, as loose plates in their own
+    body "Tabs", so that they break out easily. X: tab_gap short of both slit faces (the
+    parts print on the -X face, so X is up). Y: tab_t. Z: 0..tab_h. The side walls reach
+    over the two outer slits, so those tabs stop tab_gap inside on each Z face. Two XY
+    sketches (inner slits, outer slits), padded to +Z. sg = +1 female, -1 male (Y -> -Y)."""
     doc = body.Document
-    hs = "(pitch - tongue_w)/2"
-    loops = []
-    for k in range(int(round(val(doc, "N"))) + 1):
+    plates = doc.addObject("PartDesign::Body", oname("Tabs"))
+    plates.AllowCompound = True
+    hs = "((pitch - tongue_w)/2 - tab_gap)"
+    n_ways = int(round(val(doc, "N")))
+    inner, outer = [], []
+    for k in range(n_ways + 1):
         xc = "(%d - N/2)*pitch" % k
         for y0, y1 in tab_ys(doc, sg):
-            loops.append(rect("%s - %s" % (xc, hs), "%s + %s" % (xc, hs), y0, y1))
-    sk = poly_sketch(body, "D5_%s_tabs" % tag, "XY_Plane", loops)
-    pad(body, "D5_%s_tabs_pad" % tag, sk, "tab_h")
+            loop = rect("%s - %s" % (xc, hs), "%s + %s" % (xc, hs), y0, y1)
+            (outer if k in (0, n_ways) else inner).append(loop)
+    sk = poly_sketch(plates, "D5_%s_tabs" % tag, "XY_Plane", inner)
+    pad(plates, "D5_%s_tabs_pad" % tag, sk, "tab_h", solids=len(inner))
+    sk = poly_sketch(plates, "D5_%s_tabs_edge" % tag, "XY_Plane", outer, offset="tab_gap")
+    pad(plates, "D5_%s_tabs_edge_pad" % tag, sk, "tab_h - 2*tab_gap",
+        solids=len(inner) + len(outer))
 
 
 def tie_notches(body):
