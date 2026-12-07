@@ -4,7 +4,7 @@ XY_Plane sketch: local (x, y) = global (X, Y).
 XZ_Plane sketch: local (x, y) = global (X, Z).
 YZ_Plane sketch: local (x, y) = global (Y, Z).
 """
-from .female import latch_xy, tab_rects_yz, tongue_features
+from .female import latch_xy, pin_mark, tab_rects_yz, tabs, tongue_features
 from .lib import hide_sketches, pad, pocket, poly_sketch, rect
 
 Z_CAV_TOP = "floor_t + H_cav"
@@ -132,6 +132,30 @@ def stage4_latches(body):
     tongue_features(body, "M", -1)
 
 
+def tie_notches(body):
+    """Male cable-tie notches: depth tie_d, Y from -(tie_y0 + tie_w), tie_w long. The -X
+    wall reaches x_out_neg and goes down to z_out_bot; the +X wall stands on Z 0 (no
+    skirt). Two YZ sketches at X W_body/2, both cut toward -X."""
+    y0, y1 = "-(tie_y0 + tie_w)", "-tie_y0"
+    # -X bottom notch and the top notches: through both walls, out of the -X face.
+    sk = poly_sketch(body, "D5_M_tie", "YZ_Plane", [
+        rect(y0, y1, "z_out_bot", "z_out_bot + tie_d"),
+        rect(y0, y1, "H_body - tie_d", "H_body"),
+    ], offset="W_body/2")
+    pocket(body, "D5_M_tie_pocket", sk, "W_body/2 - x_out_neg")
+    # +X bottom notch: it stops in the relief gap, short of the -X wall.
+    sk = poly_sketch(body, "D5_M_tie_pos", "YZ_Plane", [rect(y0, y1, "0", "tie_d")],
+                     offset="W_body/2")
+    pocket(body, "D5_M_tie_pos_pocket", sk, "W_body/2")
+
+
+def stage5_details(body):
+    """Break-off tabs, cable-tie notches and pin-1 mark."""
+    tabs(body, "M", -1)
+    tie_notches(body)
+    pin_mark(body, "M", -1)
+
+
 def build(doc, stage):
     body = doc.addObject("PartDesign::Body", "Body")
     stage1_sketches(body)
@@ -141,6 +165,8 @@ def build(doc, stage):
         stage3_cavities(body)
     if stage >= 4:
         stage4_latches(body)
+    if stage >= 5:
+        stage5_details(body)
     if stage >= 2:
         hide_sketches(doc)
     return body

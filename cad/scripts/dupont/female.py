@@ -33,17 +33,21 @@ def housings_xy(doc):
     return out
 
 
-def tab_rects_yz(doc, sg):
-    """The tab_n break-off tab positions in a tongue slit (construction).
-    sg = +1 female, -1 male (Y -> -Y)."""
+def tab_ys(doc, sg):
+    """(low, high) Y expressions of the tab_n break-off tabs, from the tongue root to the
+    tongue end. sg = +1 female, -1 male (Y -> -Y)."""
     out = []
     for j in range(1, int(round(val(doc, "tab_n"))) + 1):
         yc = "y_t_root + %d*(y_t_end - y_t_root)/(tab_n + 1)" % j
         y0, y1 = "%s - tab_t/2" % yc, "%s + tab_t/2" % yc
-        if sg < 0:
-            y0, y1 = "-(%s)" % y1, "-(%s)" % y0
-        out.append(rect(y0, y1, "0", "tab_h"))
+        out.append((y0, y1) if sg > 0 else ("-(%s)" % y1, "-(%s)" % y0))
     return out
+
+
+def tab_rects_yz(doc, sg):
+    """The tab_n break-off tab positions in a tongue slit (construction).
+    sg = +1 female, -1 male (Y -> -Y)."""
+    return [rect(y0, y1, "0", "tab_h") for y0, y1 in tab_ys(doc, sg)]
 
 
 def latch_xy():
@@ -280,19 +284,30 @@ def tongue_features(body, tag, sg):
     pocket(body, "L4_%s_nail_pocket" % tag, sk, "W_cav", symmetric=True)
 
 
-def tie_notches(body, tag, sg):
-    """Cable-tie notches, top and bottom of each relief wall: depth tie_d, Y tie_y0..+tie_w
-    (female frame, mirrored on the male). One YZ sketch, pocket through W_body (the relief
-    gap between the walls is already empty)."""
-    def ys(y0, y1):
-        return (y0, y1) if sg > 0 else ("-(%s)" % y1, "-(%s)" % y0)
-    zb = "0" if sg > 0 else "z_out_bot"
-    y0, y1 = ys("tie_y0", "tie_y0 + tie_w")
-    sk = poly_sketch(body, "D5_%s_tie" % tag, "YZ_Plane", [
-        rect(y0, y1, zb, "tie_d" if sg > 0 else "z_out_bot + tie_d"),
+def tabs(body, tag, sg):
+    """Break-off tabs: tab_n in each of the N+1 tongue slits, full slit width, tab_t long,
+    Z 0..tab_h (one XY sketch, pad to +Z). sg = +1 female, -1 male (Y -> -Y)."""
+    doc = body.Document
+    hs = "(pitch - tongue_w)/2"
+    loops = []
+    for k in range(int(round(val(doc, "N"))) + 1):
+        xc = "(%d - N/2)*pitch" % k
+        for y0, y1 in tab_ys(doc, sg):
+            loops.append(rect("%s - %s" % (xc, hs), "%s + %s" % (xc, hs), y0, y1))
+    sk = poly_sketch(body, "D5_%s_tabs" % tag, "XY_Plane", loops)
+    pad(body, "D5_%s_tabs_pad" % tag, sk, "tab_h")
+
+
+def tie_notches(body):
+    """Female cable-tie notches, top and bottom of both relief walls: depth tie_d, Y from
+    tie_y0_f, tie_w long. One YZ sketch, pocket through W_body (the relief gap between the
+    walls is already empty). The male has its own (not symmetric in X)."""
+    y0, y1 = "tie_y0_f", "tie_y0_f + tie_w"
+    sk = poly_sketch(body, "D5_F_tie", "YZ_Plane", [
+        rect(y0, y1, "0", "tie_d"),
         rect(y0, y1, "H_body - tie_d", "H_body"),
     ])
-    pocket(body, "D5_%s_tie_pocket" % tag, sk, "W_body", symmetric=True)
+    pocket(body, "D5_F_tie_pocket", sk, "W_body", symmetric=True)
 
 
 def pin_mark(body, tag, sg):
@@ -311,6 +326,13 @@ def pin_mark(body, tag, sg):
     pad(body, "D5_%s_mark_pad" % tag, sk, "mark_h")
 
 
+def stage5_details(body):
+    """Break-off tabs, cable-tie notches and pin-1 mark."""
+    tabs(body, "F", +1)
+    tie_notches(body)
+    pin_mark(body, "F", +1)
+
+
 def build(doc, stage):
     body = doc.addObject("PartDesign::Body", oname("Body"))
     stage1_sketches(body)
@@ -320,6 +342,8 @@ def build(doc, stage):
         stage3_cavities(body)
     if stage >= 4:
         stage4_latches(body)
+    if stage >= 5:
+        stage5_details(body)
     if stage >= 2:
         hide_sketches(doc)
     return body

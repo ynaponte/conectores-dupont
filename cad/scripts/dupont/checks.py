@@ -64,7 +64,7 @@ def stage2(f, m):
         for shp in (tip, shape(doc)):
             assert shp.isValid() and len(shp.Solids) == 1, "%s: not one valid solid" % doc.Name
         for s in doc.Objects:
-            if s.Name.startswith(("B2_", "C3_", "L4_")) and s.TypeId == "Sketcher::SketchObject":
+            if s.Name.startswith(("B2_", "C3_", "L4_", "D5_")) and s.TypeId == "Sketcher::SketchObject":
                 assert s.solve() == 0 and s.FullyConstrained, "%s not fully constrained" % s.Name
     q = lambda a: val(f, a)
     half_body = (q("N")*q("pitch") + q("clr_x"))/2 + q("wall_side")
@@ -161,12 +161,17 @@ def floating_lines(s, support=()):
 
     Edges parallel to Y are sampled each 0.1 mm. A sample is a start point when the
     material is straight above it and both sides at its height are empty. Points on the
-    bed (lowest x+z) and inside a support box (App.BoundBox) are ignored.
+    bed (lowest x+z) and inside a support box (App.BoundBox) are ignored. So is a corner
+    with material at p+(LEDGE, 0, -LEDGE): the accepted 0.15 mm ledge where the outer +X
+    tongue slit passes W_cav/2.
+    The samples are off the 0.05 mm grid: an edge split at a sample point would cut one
+    run into two short ones.
     Returns [(x, z, y_start, y_end)] for the runs longer than 3.0 mm.
     """
-    step, e = 0.1, 0.02
+    step, e, phase = 0.1, 0.02, 0.037
+    LEDGE = 0.2
     bed = min(v.X + v.Z for v in s.Vertexes)
-    found = {}                          # (x, z) -> set of k; sample k is at Y (k + 0.5)*step
+    found = {}                          # (x, z) -> set of k; sample k is at Y k*step + phase
     for edge in s.Edges:
         b = edge.BoundBox
         if b.XLength > 1e-6 or b.ZLength > 1e-6 or b.YLength < 1e-6:
@@ -175,14 +180,15 @@ def floating_lines(s, support=()):
         if x + z < bed + 1e-3:
             continue
         for k in range(int(math.floor(b.YMin/step)) - 1, int(math.ceil(b.YMax/step)) + 1):
-            y = (k + 0.5)*step
+            y = k*step + phase
             if not b.YMin + 1e-6 < y < b.YMax - 1e-6:
                 continue
             p = V(x, y, z)
             if any(box.isInside(p) for box in support):
                 continue
             if (inside(s, p + V(e, 0, e)) and not inside(s, p + V(-e, 0, e))
-                    and not inside(s, p + V(e, 0, -e))):
+                    and not inside(s, p + V(e, 0, -e))
+                    and not inside(s, p + V(LEDGE, 0, -LEDGE))):
                 found.setdefault((round(x, 3), round(z, 3)), set()).add(k)
     out = []
     for (x, z), ks in sorted(found.items()):
@@ -228,7 +234,7 @@ def floating_check(f, m, sf, sm):
                and y1 >= q("blade_end") - 0.1 for x, z, y0, y1 in raw["female"]), \
         "floating_lines misses the female blade"
     assert not [l for l in rest["male"] if close(l[0], x_out_neg)], "male -X rear edge floats"
-    if m.getObject("L4_M_slits_pocket") is None:        # tongue lines come with the slits
+    if m.getObject("L4_M_slits_pocket") is None:        # later: see detail_checks
         # The male +X relief wall starts in the air (it needs the support box) ...
         rear = -(q("body_len") + q("relief_len"))
         assert any(close(x, half_cav) and close(z, 0) and close(y0, rear)
@@ -505,7 +511,190 @@ def stage4(f, m):
     latch_features(f, m, sf, sm)
     latch_release(f, sf)
     for d, s, sg in ((f, sf, 1), (m, sm, -1)):
-        tongue_checks(d, s, sg)
+        tongue_checks(d, broken(d, s, sg), sg)      # tongues are free with the tabs broken
 
 
-STAGES = {1: stage1, 2: stage2, 3: stage3, 4: stage4}
+def tab_boxes(d, sg):
+    """The (N + 1)*tab_n break-off tabs as boxes, slit by slit (k = 0..N, j = 1..tab_n):
+    full slit width, tab_t along Y, Z 0..tab_h. sg: +1 female, -1 male (Y -> -Y).
+    Values from the primitive Params."""
+    q = lambda a: val(d, a)
+    N, pitch, n = int(round(q("N"))), q("pitch"), int(round(q("tab_n")))
+    sw, t, h = pitch - q("tongue_w"), q("tab_t"), q("tab_h")
+    catch = q("lip_t") + q("house_l") + q("clr_axial")
+    root, end = catch - q("tongue_len"), catch + q("tongue_tail")
+    out = []
+    for k in range(N + 1):
+        xc = (k - N/2.0)*pitch
+        for j in range(1, n + 1):
+            yc = sg*(root + j*(end - root)/(n + 1))
+            out.append(_box(xc - sw/2, xc + sw/2, yc - t/2, yc + t/2, 0, h))
+    return out
+
+
+def broken(d, s, sg):
+    """The part after the tabs are broken off."""
+    return s.cut(Part.Compound(tab_boxes(d, sg)))
+
+
+def tab_checks(d, s, sg):
+    """Each tab is there, and the slit between two tabs is empty."""
+    part = "female" if sg > 0 else "male"
+    n = int(round(val(d, "tab_n")))
+    boxes = tab_boxes(d, sg)
+    assert len(boxes) == (int(round(val(d, "N"))) + 1)*n
+    for i, b in enumerate(boxes):
+        k, j = divmod(i, n)
+        tag = "%s slit %d tab %d" % (part, k, j + 1)
+        assert inside(s, b.BoundBox.Center), tag + ": center is empty"
+        _full(s, b, tag)
+        if j + 1 < n:                           # the same box midway to the next tab
+            mid = b.copy()
+            mid.translate((boxes[i + 1].BoundBox.Center - b.BoundBox.Center)*0.5)
+            _empty(s, mid, tag + ": midway to the next tab")
+    ys = [round(sg*b.BoundBox.Center.y, 3) for b in boxes[:n]]
+    print(part, "tab centers |Y|:", ys)
+
+
+def tie_checks(d, s, sg):
+    """Cable-tie notches, top and bottom of each relief wall: depth tie_d, tie_w long.
+    The male -X wall reaches x_out_neg; its +X wall stands on Z 0 (no skirt)."""
+    q = lambda a: val(d, a)
+    part = "female" if sg > 0 else "male"
+    half_cav = (q("N")*q("pitch") + q("clr_x"))/2
+    half_body = half_cav + q("wall_side")
+    h_body = q("floor_t") + q("house_h") + q("clr_z") + q("wall_roof")
+    td, bl = q("tie_d"), q("body_len")
+    y0 = bl + (3.2 if sg > 0 else 0.6)
+    y1 = y0 + q("tie_w")
+    rear = bl + (q("relief_len_f") if sg > 0 else q("relief_len"))
+    assert y1 < rear - 0.3, ("tie notch reaches the rear end", y1, rear)
+    ya, yb = (y0, y1) if sg > 0 else (-y1, -y0)
+    if sg > 0:                                  # walls: (x0, x1, bottom Z)
+        walls = ((-half_body, -half_cav, 0.0), (half_cav, half_body - q("wall_step"), 0.0))
+        assert y0 > q("guard_y0") + q("guard_t"), "female tie notch cuts the guard"
+    else:
+        x_neg = -(half_body + q("clr_mate") + q("sock_wall"))
+        walls = ((x_neg, -half_cav, -q("clr_mate") - q("sock_floor")),
+                 (half_cav, half_body, 0.0))
+    for x0, x1, zb in walls:
+        tag = "%s tie notch at X %.2f" % (part, x0)
+        _empty(s, _box(x0, x1, ya, yb, zb, zb + td), tag + " bottom")
+        _empty(s, _box(x0, x1, ya, yb, h_body - td, h_body), tag + " top")
+        for x in (x0 + 0.05, (x0 + x1)/2, x1 - 0.05):
+            assert inside(s, V(x, (ya + yb)/2, zb + td + 0.05)), tag + " bottom too deep"
+            assert inside(s, V(x, (ya + yb)/2, h_body - td - 0.05)), tag + " top too deep"
+            for y in (ya - 0.05, yb + 0.05):    # wall before and after the notch
+                assert inside(s, V(x, y, zb + td/2)), (tag + " bottom too long", y)
+                assert inside(s, V(x, y, h_body - td/2)), (tag + " top too long", y)
+
+
+def mark_checks(d, s, sg):
+    """Pin-1 mark on the top, on the pin-1 (-X) side: equilateral triangle, side
+    mark_size, height mark_h. Female: on the body top, apex at Y mark_yf (points to the
+    male). Male: on the socket roof, base at Y mark_ym (points to the socket mouth)."""
+    q = lambda a: val(d, a)
+    part = "female" if sg > 0 else "male"
+    half_body = (q("N")*q("pitch") + q("clr_x"))/2 + q("wall_side")
+    h_body = q("floor_t") + q("house_h") + q("clr_z") + q("wall_roof")
+    a, h = q("mark_size"), q("mark_h")
+    L = a*math.sqrt(3)/2
+    if sg > 0:
+        xc, y0, z0 = -(half_body - q("mark_insf")), q("mark_yf"), h_body
+        apex, base = y0, y0 + L
+        assert y0 >= q("sock_depth"), "female mark goes into the socket"
+        assert y0 + L <= q("body_len"), "female mark over the relief gap"
+    else:
+        xc = -(half_body + q("clr_mate") + q("sock_wall")) + q("mark_insm")
+        y0, z0 = q("mark_ym"), h_body + q("key_h") + q("clr_mate") + q("key_cap")
+        apex, base = y0 + L, y0
+    assert xc + a/2 < 0, "mark is not on the pin-1 side"
+    v = s.common(_box(xc - a/2, xc + a/2, y0, y0 + L, z0, z0 + h)).Volume
+    exp = math.sqrt(3)/4*a*a*h
+    assert abs(v - exp) < 1e-4, "%s mark volume %.5f != %.5f" % (part, v, exp)
+    yc = apex + (base - apex)*2/3                        # centroid
+    assert inside(s, V(xc, yc, z0 + h/2)), part + " mark: centroid"
+    assert not inside(s, V(xc, yc, z0 + h + 0.05)), part + " mark: too high"
+    for sx in (-1, 1):
+        x = xc + sx*(a/2 - 0.1)
+        assert not inside(s, V(x, apex + (base - apex)*0.1, z0 + h/2)), part + " mark: apex side"
+        assert inside(s, V(x, apex + (base - apex)*0.97, z0 + h/2)), part + " mark: base side"
+
+
+def whole_bbox(f, sf, sm):
+    """Bounding box of the finished parts (values from the primitive Params)."""
+    q = lambda a: val(f, a)
+    half_body = (q("N")*q("pitch") + q("clr_x"))/2 + q("wall_side")
+    h_body = q("floor_t") + q("house_h") + q("clr_z") + q("wall_roof")
+    x_blade_out = half_body + q("blade_gap") + q("blade_t")
+    side = q("clr_mate") + q("sock_wall")
+    bbox_is(sf, -half_body, x_blade_out + q("pad_out") + q("ridge_h"),
+            0, q("body_len") + q("relief_len_f"), 0, h_body + q("key_h"))
+    bbox_is(sm, -(half_body + side), x_blade_out + side,
+            -(q("body_len") + q("relief_len")), q("sock_depth"), -q("clr_mate") - q("sock_floor"),
+            h_body + q("key_h") + q("clr_mate") + q("key_cap") + q("mark_h"))
+    for part, s in (("female", sf), ("male", sm)):
+        b = s.BoundBox
+        print("%s size X %.2f Y %.2f Z %.2f, volume %.1f mm3"
+              % (part, b.XLength, b.YLength, b.ZLength, s.Volume))
+
+
+def tongue_lines(d, s, sg):
+    """The floating lines that the tabs remove must still be seen without them (the ledge
+    filter and the sample phase do not hide them): the -X bottom edge of each tongue and
+    the wall edge of the outer +X slit."""
+    q = lambda a: val(d, a)
+    part = "female" if sg > 0 else "male"
+    N, pitch = int(round(q("N"))), q("pitch")
+    half_slit = (pitch - q("tongue_w"))/2
+    catch = q("lip_t") + q("house_l") + q("clr_axial")
+    root, nail = catch - q("tongue_len"), catch + q("tongue_tail") - q("nail_l")
+    got = floating_lines(broken(d, s, sg), support_boxes(d, sg))
+    print(part, "floating_lines without the tabs:", got)
+    want = [(k - N/2.0)*pitch + half_slit for k in range(N)] + [N/2.0*pitch + half_slit]
+    assert len(got) == len(want), (part, "tongue lines", got)
+    for (x, z, y0, y1), xw in zip(got, want):
+        lo, hi = sorted((sg*y0, sg*y1))
+        assert close(x, xw) and close(z, 0), (part, "tongue line", x, z, "expected x", xw)
+        assert lo < root + 0.2 and hi > nail - 0.2, (part, "tongue line is short", x, y0, y1)
+
+
+def detail_checks(f, m):
+    """The stage-5 assertions: tabs, tie notches, pin-1 mark, whole bbox, mated common
+    and no floating line outside the support boxes."""
+    sf, sm = shape(f), shape(m)
+    for d in (f, m):
+        sks = [o for o in d.Objects
+               if o.TypeId == "Sketcher::SketchObject" and o.Name.startswith("D5_")]
+        assert sks, "%s: no D5_ sketches" % d.Name
+        for o in sks:
+            assert o.solve() == 0 and o.FullyConstrained, "%s not fully constrained" % o.Name
+    for d, s, sg in ((f, sf, 1), (m, sm, -1)):
+        assert s.isValid() and len(s.Solids) == 1, "%s: not one valid solid" % d.Name
+        tab_checks(d, s, sg)
+        tie_checks(d, s, sg)
+        mark_checks(d, s, sg)
+    whole_bbox(f, sf, sm)
+    assert sf.common(sm).Volume < 1e-6, ("mated interference", sf.common(sm).Volume)
+    for d, s, sg in ((f, sf, 1), (m, sm, -1)):
+        rest = floating_lines(s, support_boxes(d, sg))
+        print("female" if sg > 0 else "male", "floating_lines, stage 5, with support boxes:", rest)
+        assert rest == [], ("floating lines outside the support boxes", d.Name, rest)
+        tongue_lines(d, s, sg)
+
+
+def stage5(f, m):
+    from . import female, male, run      # here, not at the top: run imports checks
+    detail_checks(f, m)
+    for clr in (0.15, 0.35):                    # Review Focus 4: the user tunes clr_x
+        f2, m2 = run.main(stage=4, n=int(round(val(f, "N"))), overrides={"clr_x": clr},
+                          save=False, suffix="_chk")
+        female.stage5_details(f2.getObject("Body"))     # and the tabs stay correct
+        male.stage5_details(m2.getObject("Body"))
+        detail_checks(f2, m2)
+        print("clr_x %.2f PASS" % clr)
+        for d in (f2, m2):
+            App.closeDocument(d.Name)
+
+
+STAGES = {1: stage1, 2: stage2, 3: stage3, 4: stage4, 5: stage5}
