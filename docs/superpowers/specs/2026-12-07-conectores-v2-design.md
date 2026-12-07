@@ -19,13 +19,13 @@ protótipo vestível, travas críticas) e muda a geometria para imprimir bem.
 ## Decisões do usuário
 
 - Trava lateral na fêmea. Soltura acidental não é preocupação.
-- Impressão girada 45° no eixo do comprimento. O modelo, os sketches e os arquivos do
-  FreeCAD **não** são girados.
+- Impressão **de lado**, sobre a face −X (pino 1 para baixo). Confirmado para o macho; para a
+  fêmea, provável, a confirmar. O modelo, os sketches e os arquivos do FreeCAD **não** são
+  girados. (Substitui o giro de 45° da primeira versão deste documento.)
 - 4 tabs destacáveis por fenda das linguetas, igualmente espaçadas no comprimento e
-  normais a ele.
-- Fenda da trava: suporte do fatiador. Aderência: brim.
-- Contato com a mesa: girada a 45°, a peça encosta só em uma aresta. Resolve-se no fatiador
-  (afundar 0,4 mm); o modelo não tem faceta.
+  normais a ele, construídas como as aletas de suporte do usuário: soltas, sem tocar a peça,
+  com 0,1 mm de folga em cima e embaixo, 1,0 mm de parede.
+- Os demais suportes ficam fora do CAD; o usuário os adiciona na preparação da impressão.
 - Janela da trava com margem própria em Z: `win_clr_z` = `clr_mate` + 0,25 = 0,45 em volta do
   gancho (janela Z 0,35 a 4,60). A fêmea tem ±0,20 de jogo em Z no bocal; sobram 0,25 para a
   tolerância de impressão.
@@ -35,52 +35,49 @@ protótipo vestível, travas críticas) e muda a geometria para imprimir bem.
 ## Decisões do construtor (aprovadas no plano)
 
 - Linguetas de 1,0 mm nas duas peças, como na V1.
-- Sentido do giro: lado do pino 1 (−X) para baixo, piso voltado para a mesa.
-- Tabs nas 5 fendas, 0,5 × 0,4 mm, na face do piso.
+- Tabs nas 5 fendas, em um corpo separado (`Tabs`) em cada arquivo. Nas 2 fendas das pontas
+  têm 0,8 mm de altura em Z em vez de 1,0: as paredes laterais passam 0,05 mm sobre essas
+  fendas, e a tab recua 0,1 mm de cada face para não tocar.
 - Macho: traseira alargada até a face externa do bocal no lado −X; sem saia sob a parede +X.
-- Paredes traseiras +X: suporte do fatiador.
 - Polarização por degrau no teto da fêmea e no teto do bocal (mais alto do lado da trava), que
-  não depende da lâmina. Um canal no teto foi descartado: criava uma quina no ar a 45°.
+  não depende da lâmina. Um canal no teto foi descartado quando a peça seria impressa a 45°.
 - Sem chanfros de mesa e sem corpos de prova.
 - Aceito pelo usuário: ressalto onde a fenda externa +X passa da parede da cavidade
   (X = `W_cav`/2, Z 1,0, nas duas peças): 0,075 a 0,175 mm para `clr_x` 0,35 a 0,15
-  (0,15 mm com 0,20). Sem suporte e sem mudar a geometria.
+  (0,15 mm com 0,20). Sem mudar a geometria.
 
 ## Falha mesmo "funcionando"
 
 - Fêmea encaixa invertida, inclusive deslocada para o lado (troca VCC e GND).
-- Quina que começa no ar e não está em um lugar com suporte previsto.
-- Tab que não quebra, ou lingueta que não flete depois de quebrá-la.
+- Tab que gruda e não sai, ou lingueta que não flete depois de tirá-la.
 
 ## Medidas finais (medidas no modelo, `clr_x` 0,20)
 
 | Peça | X (largura) | Y (comprimento) | Z (altura) | Volume |
 |---|---|---|---|---|
-| Fêmea | 19,36 | 23,60 | 6,15 | 881,5 mm³ |
-| Macho | 18,36 | 35,00 | 8,95 | 1800,5 mm³ |
+| Fêmea | 19,36 | 23,60 | 6,15 | 879,4 mm³ |
+| Macho | 18,36 | 35,00 | 8,95 | 1798,5 mm³ |
 | Acopladas | 20,76 | 44,60 | 8,95 | |
 
 - Trava: sobreposição do gancho 0,70; folga axial 0,20; janela Y 9,0 a 11,7, Z 0,35 a 4,60.
-- Tabs: 20 por peça, 0,5 (Y) × 0,4 (Z) × largura da fenda (0,5), centradas a 7,3, 9,6, 11,9 e
-  14,2 mm da face de acoplamento.
-- Arquivos: `stl/dupont_4v_female.stl` e `stl/dupont_4v_male.stl`, na orientação do modelo.
+- Tabs: 20 por peça, 1,0 (Y) × 1,0 (Z) × 0,3 (X, a altura na impressão), 0,1 mm das duas
+  faces da fenda de 0,5; nas fendas das pontas, 0,8 em Z. Centradas a 7,3, 9,6, 11,9 e 14,2 mm
+  da face de acoplamento. Volumes da tabela: só a peça, sem as tabs.
+- Arquivos: `stl/dupont_4v_female.stl` e `stl/dupont_4v_male.stl`, na orientação do modelo,
+  cada um com a peça e as 20 tabs soltas (21 sólidos).
 
 ## Impressão
 
 PLA, bico 0,4 mm, camada 0,1 mm.
 
-1. No fatiador (o STL não vem girado), girar 45° em torno do comprimento (eixo Y), com o lado
-   −X (pino 1) para baixo e o piso voltado para a mesa: −45° em Y pela regra da mão direita.
-2. Girada, a peça só toca a mesa em uma aresta: afundá-la 0,4 mm na mesa, zerar a compensação
-   de pé de elefante e usar brim.
-3. As faces a 45° não podem receber suporte. O Prusa/Orca mede o limiar a partir da
-   horizontal: usar menos de 45° (ex.: 40°). O Cura mede a partir da vertical: usar mais de
-   45° (ex.: 50°).
-4. Suporte só na fenda da trava (fêmea) e sob as paredes traseiras +X (as duas peças).
-   Bloquear o resto, principalmente as fendas das linguetas.
-5. Quebrar as tabs: depois de tirar brim e suportes, passar uma lâmina fina em cada fenda,
-   pela face do piso, e cortar as 4 tabs. Não alavancar a lingueta. Conferir pelo degrau de
-   unha que cada lingueta flete sozinha.
+1. No fatiador (o STL não vem girado), deitar a peça sobre a face −X (pino 1 para baixo):
+   −90° em Y pela regra da mão direita.
+2. Manter a peça e as tabs juntas: importar o STL como um objeto só, sem separar em partes
+   soltas nem reposicionar.
+3. As tabs não substituem os outros suportes (cavidade, bocal, paredes traseiras, trava):
+   adicioná-los na preparação. Nenhum suporte dentro das fendas das linguetas.
+4. Depois de imprimir, empurrar as tabs para fora das fendas (estão soltas; se alguma grudar,
+   passar uma lâmina fina). Conferir pelo degrau de unha que cada lingueta flete sozinha.
 
 ## Ajustar a folga `clr_x` e refazer
 
@@ -94,15 +91,15 @@ run.main(stage=5, n=4, overrides={"clr_x": 0.25})
 run.export()
 ```
 
-- Leva de 6 a 10 minutos, com o FreeCAD sem responder: `run.main` refaz as duas peças e roda
+- Leva cerca de 5 minutos, com o FreeCAD sem responder: `run.main` refaz as duas peças e roda
   todas as verificações.
 - Grava os arquivos reais (`cad/dupont_4v_*.FCStd` e, no `export`, `stl/`) com o valor
   trocado. Uma execução sem `overrides` volta a 0,20.
 - `run.export()` só exporta peças completas (estágio 5), salvas e recalculadas; se recusar,
   salvar ou fechar o documento. Os STL antigos só são trocados quando as duas malhas passam.
-- Verificações passaram com `clr_x` 0,15, 0,20, 0,25 e 0,35.
+- Verificações passaram com `clr_x` 0,15, 0,20 e 0,35.
 
 ## Só a impressão confirma
 
-Quebra das tabs (as próximas da raiz podem exigir lâmina fina), força e vida das travas,
-retenção dos jumpers.
+Se as tabs soltas imprimem no lugar sem serem arrastadas pelo bico, se sustentam as
+linguetas e saem com facilidade; força e vida das travas; retenção dos jumpers.

@@ -28,8 +28,9 @@ PARAMS = {
     # Polarization: roof step on the blade side.
     "key_x": 2.0, "key_h": 1.2, "key_cap": 1.0,
     "sock_depth": 14.0, "sock_floor": 1.0, "sock_wall": 1.2, "win_front": 9.0,
-    # Break-off tabs in the tongue slits.
-    "tab_n": 4, "tab_t": 0.5, "tab_h": 0.4,
+    # Break-off tabs: loose plates in the tongue slits, tab_gap from both slit faces,
+    # tab_t along the tongue, tab_h across its thickness.
+    "tab_n": 4, "tab_t": 1.0, "tab_h": 1.0, "tab_gap": 0.1,
     "mark_size": 1.6, "mark_h": 0.4,
     "mark_yf": 15.0, "mark_ym": 1.0, "mark_insf": 1.18, "mark_insm": 1.98,
 }
