@@ -117,8 +117,8 @@ comprimento acoplado.
 
 - Camada de 0,1 mm.
 - Deitada, piso na mesa. As tensões de flexão ficam ao longo das camadas.
-- Sob o braço da fêmea e sob as linguetas do macho: uma nervura destacável de
-  0,5 mm na ponta livre, para imprimir o vão como ponte, sem suporte do fatiador.
+- Sob o braço da fêmea e sob as linguetas do macho: suporte do fatiador. Não há
+  nervuras no modelo (decisão de 2026-12-07): elas impediam o movimento das travas.
 - Chanfro de 0,3 mm nas arestas da mesa (compensa pé de elefante nas fendas).
 - Corpo de prova antes das peças finais: três folgas laterais de cavidade (0,15 /
   0,25 / 0,35) com linguetas. A folga em altura fica em 0,25: acima disso a

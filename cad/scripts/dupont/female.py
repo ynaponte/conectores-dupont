@@ -330,20 +330,17 @@ def bed_chamfer(body, tag, zbed, sg):
     return chamfer(body, "D5_%s_chamfer" % tag, names, "chamfer_bed")
 
 
-def stage5_details(body, arm=True):
-    """Tie notches, arm rib, pin-1 mark, bed chamfer. arm=False: no arm rib."""
+def stage5_details(body):
+    """Tie notches, pin-1 mark, bed chamfer. No print rib under the arm: it would block
+    the thumb release; the arm is printed on slicer support."""
     tie_notches(body, "F", +1)
-    if arm:
-        sk = poly_sketch(body, "D5_F_arm_rib", "YZ_Plane",
-                         [rect("arm_rib_y", "arm_rib_y + rib_t", "H_body", "z_arm_bot")])
-        pad(body, "D5_F_arm_rib_pad", sk, "arm_w", symmetric=True)
     pin_mark(body, "F", +1)
     bed_chamfer(body, "F", "0", +1)
 
 
 def build(doc, stage, arm=True):
     """arm=False (tolerance coupon): female body only, no layout sketches, root block,
-    arm, fins, arm hook, thumb pad, root fillet or arm rib."""
+    arm, fins, arm hook, thumb pad or root fillet."""
     body = doc.addObject("PartDesign::Body", oname("Body"))
     if arm:
         stage1_sketches(body)
@@ -354,7 +351,7 @@ def build(doc, stage, arm=True):
     if stage >= 4:
         stage4_latches(body, arm)
     if stage >= 5:
-        stage5_details(body, arm)
+        stage5_details(body)
     if stage >= 2:
         hide_sketches(doc)
     return body

@@ -146,6 +146,7 @@ def stage4(f, m):
     window_open(m, sm)
     root_fillet(f, sf)
     fins_end(f, sf)
+    arm_travel_free(f, sf)
     ramp_probes(f, m, sf, sm)
     for d, s, sg in ((f,sf,1),(m,sm,-1)):
         raked_catch(d, s, sg)
@@ -153,6 +154,14 @@ def stage4(f, m):
             for i, h in enumerate(housings(d, sg, dz=dz)):
                 v = s.common(h).Volume
                 assert v < 1e-6, "seated housing %d dz=%.2f interferes: %.6f" % (i, dz, v)
+
+
+def arm_travel_free(f, sf):
+    """Nothing under the free part of the mating arm: it must go down under the thumb."""
+    q = lambda a: val(f, a)
+    hw = q("arm_w")/2
+    _empty(sf, _box(-hw, hw, q("root_len") + q("root_fillet"), q("y_arm_end"),
+                    q("H_body"), q("z_arm_bot")), "arm travel space")
 
 
 def fins_end(f, sf):
@@ -221,17 +230,8 @@ def tongues_free(d, s, sg):
         _empty(s, _box(x0, x1, *ys(yr, ye), fl, fl + hh), "%s hook gap %d" % (part, k))
     # Floor removed behind the tongue ends.
     _empty(s, _box(-hw, hw, *ys(ye, q("body_len")), 0, fl), "%s floor behind tongues" % part)
-    if sg < 0 and not has_tongue_rib(d):                   # male: recess under the tongues
+    if sg < 0:                                             # male: recess under the tongues
         _empty(s, _box(-hw, hw, *ys(yr, q("body_len")), q("z_out_bot"), 0), "male recess")
-    elif sg < 0:
-        # Stage 5: empty except the tongue rib (Y t_rib_y..+rib_t, |X| <= W_cav/2 - rib_gap).
-        zb, r0, r1 = q("z_out_bot"), q("t_rib_y"), q("t_rib_y") + q("rib_t")
-        _empty(s, _box(-hw, hw, *ys(yr, r0), zb, 0), "male recess (front of rib)")
-        _empty(s, _box(-hw, hw, *ys(r1, q("body_len")), zb, 0), "male recess (behind rib)")
-        xr = hw - q("rib_gap")
-        for sx in (-1, 1):
-            a, b = sorted((sx*xr, sx*hw))
-            _empty(s, _box(a, b, *ys(r0, r1), zb, 0), "male recess beside the rib (x sign %d)" % sx)
     nl, nh, hf = q("nail_l"), q("nail_h"), q("tongue_hook_flat")
     cb = bed_cb(d, sg)
     for i in range(N):
@@ -245,14 +245,6 @@ def tongues_free(d, s, sg):
         _full(s, _box(xc - tw/2, xc + tw/2, *ys(yc, yc + hf), fl, fl + hh), tag + " hook")
         _empty(s, _box(xc - tw/2, xc + tw/2, *ys(ye - nl, ye), 0, nh), tag + " nail step")
         assert inside(s, V(xc, sg*(yr - 0.1), fl/2)), tag + " root"                    # attached
-
-
-TONGUE_RIB = "D5_M_tongue_rib_pad"
-
-
-def has_tongue_rib(d):
-    """The male tongue rib feature exists (stage 5)."""
-    return any(o.Name == TONGUE_RIB for o in d.Objects)
 
 
 def bed_cb(d, sg):
@@ -311,9 +303,6 @@ def stage5(f, m):
     stage4(f, m)
     sf, sm = shape(f), shape(m)
     assert close(shape(m).BoundBox.ZMax, 9.35 + 0.4)
-    assert inside(shape(f), V(0, 16.7, 6.0))           # arm rib present
-    assert inside(shape(m), V(0, -15.6, -0.6))         # tongue rib present
-    assert not inside(shape(m), V(val(m,"W_cav")/2 - 0.2, -15.6, -0.6))   # gap rib to wall
     for clr in (0.15, 0.35):                           # Review Focus 1
         f2, m2 = run.main(stage=4, n=int(val(f,"N")), overrides={"clr_x":clr}, save=False,
                           suffix="_chk")   # clr_z stays 0.25; "_chk": the caller may be a "_tmp" run
@@ -326,12 +315,10 @@ def stage5(f, m):
     for d, s, sg in ((f, sf, 1), (m, sm, -1)):
         tie_notches(d, s, sg)
         pin_mark(d, s, sg)
-        bed_chamfer(d, s, sg, allowed=([tongue_rib_box(d)] if sg < 0 else []) + rear_strip_ends(d, sg))
+        bed_chamfer(d, s, sg, allowed=rear_strip_ends(d, sg))
         rear_strip_footprint(d, s, sg)
-    arm_rib(f, sf)
-    tongue_rib(m, sm)
-    for d, s, zb in ((f, sf, 0.0), (m, sm, val(m, "z_out_bot"))):
-        printable(s, zb, d.Name)
+    printable(sf, 0.0, f.Name, support=[arm_support(f)])
+    printable(sm, val(m, "z_out_bot"), m.Name, support=[tongue_support(m)])
 
 
 # --- stage 5 helpers --------------------------------------------------------------
@@ -411,48 +398,6 @@ def pin_mark(d, s, sg):
         assert inside(s, V(xc + sx*(a/2 - 0.1), yb, z0 + h/2)), "%s mark: base side" % part
 
 
-# Thinnest breakaway rib: wider than one 0.4 nozzle line, so the slicer keeps it.
-MIN_RIB_T = 0.5
-
-
-def tongue_rib_box(m):
-    q = lambda a: val(m, a)
-    xr = q("W_cav")/2 - q("rib_gap")
-    return _box(-xr, xr, -(q("t_rib_y") + q("rib_t")), -q("t_rib_y"), q("z_out_bot"), 0.0)
-
-
-def arm_rib(f, sf):
-    """Arm rib: X +-arm_w/2, Y arm_rib_y..+rib_t, Z H_body..z_arm_bot; it joins the arm end."""
-    q = lambda a: val(f, a)
-    assert q("rib_t") >= MIN_RIB_T - 1e-9, "rib_t %.2f: a one-line rib can be dropped" % q("rib_t")
-    y0, y1 = q("arm_rib_y"), q("arm_rib_y") + q("rib_t")
-    hw, zb, zt = q("arm_w")/2, q("H_body"), q("z_arm_bot")
-    _full(sf, _box(-hw, hw, y0, y1, zb, zt), "arm rib")
-    zm = (zb + zt)/2
-    assert not inside(sf, V(0, y0 - 0.05, zm)), "arm rib: material in front"
-    assert not inside(sf, V(0, y1 + 0.05, zm)), "arm rib: material behind"
-    assert not inside(sf, V(hw + 0.05, (y0 + y1)/2, zm)), "arm rib: too wide"
-    assert y1 <= q("y_arm_end") + 1e-9, "arm rib behind the arm end"
-
-
-def tongue_rib(m, sm):
-    """Male tongue rib: full box, touches each tongue from below, void in front and behind."""
-    q = lambda a: val(m, a)
-    assert q("rib_t") >= MIN_RIB_T - 1e-9, "rib_t %.2f: a one-line rib can be dropped" % q("rib_t")
-    _full(sm, tongue_rib_box(m), "tongue rib")
-    y0, y1 = -(q("t_rib_y") + q("rib_t")), -q("t_rib_y")
-    ym, zm = (y0 + y1)/2, q("z_out_bot")/2
-    assert not inside(sm, V(0, y0 - 0.05, zm)), "tongue rib: material behind"
-    assert not inside(sm, V(0, y1 + 0.05, zm)), "tongue rib: material in front"
-    N, p, tw = int(round(q("N"))), q("pitch"), q("tongue_w")
-    for i in range(N):
-        xc = (i - (N - 1)/2.0)*p
-        assert inside(sm, V(xc, ym, 0.05)) and inside(sm, V(xc, ym, -0.05)), "tongue rib: tongue %d" % i
-    # The rib is in front of the nail step; with rib_t = 0.5 its rear face is flush with
-    # the nail step front (Y -(y_t_end - nail_l)), so it may touch but not enter it.
-    assert -(q("y_t_end") - q("nail_l")) <= y0 + 1e-9, "tongue rib enters the nail step"
-
-
 def _nz(face):
     u0, u1, v0, v1 = face.ParameterRange
     return face.normalAt((u0 + u1)/2, (v0 + v1)/2).z
@@ -505,8 +450,8 @@ def rear_strip_footprint(d, s, sg, name=""):
 
 def bed_chamfer(d, s, sg, allowed=()):
     """Bed chamfer: every edge of the bed face is chamfered (the other face at the edge
-    slopes 45 deg down), except edges inside an allowed box (the tongue rib, the rear
-    ends of the strips behind the tie notches); those are printed.
+    slopes 45 deg down), except edges inside an allowed box (the rear ends of the
+    strips behind the tie notches); those are printed.
     Also probes at the outer edge and (female) at a slit edge."""
     q = lambda a: val(d, a)
     zb = 0.0 if sg > 0 else q("z_out_bot")
@@ -531,7 +476,7 @@ def bed_chamfer(d, s, sg, allowed=()):
                 c = e.BoundBox.Center
                 bad.append((round(c.x, 3), round(c.y, 3), round(e.Length, 3)))
     assert not bad, "%s bed edges without chamfer: %s" % (part, bad)
-    print("%s %s bed chamfer: %d bed edges not checked (rib / strip rear ends; center x, y, length): %s"
+    print("%s %s bed chamfer: %d bed edges not checked (strip rear ends; center x, y, length): %s"
           % (d.Name, part, len(skipped), sorted(skipped)))
     # Point probes: 45 deg x cb chamfer at the outer side edge.
     xo = (q("W_body") if sg > 0 else q("W_out"))/2
@@ -618,14 +563,28 @@ def classify_flat(s, fc):
     return "cantilever", d, d
 
 
-# Longest horizontal cantilever (one supported side) accepted on a printed body. The
-# free beams (arm, male tongues) need their ribs to become bridges.
+# Longest horizontal cantilever (one supported side) accepted without slicer support.
 MAX_CANTILEVER = 1.0
 
 
-def printable(s, zb, name, verbose=True):
+def arm_support(f):
+    """Underside of the mating arm: printed on slicer support."""
+    q = lambda a: val(f, a)
+    hw, z = q("arm_w")/2, q("z_arm_bot")
+    return _box(-hw, hw, 0, q("y_arm_end"), z - 0.01, z + 0.01)
+
+
+def tongue_support(m):
+    """Underside of the male jumper tongues (they do not reach the bed): slicer support."""
+    q = lambda a: val(m, a)
+    hw = q("W_cav")/2
+    return _box(-hw, hw, -q("y_t_end"), -q("y_t_root"), -0.01, 0.01)
+
+
+def printable(s, zb, name, verbose=True, support=()):
     """One valid solid, floor on the bed (ZMin = zb), nothing starts in mid-air, no down
-    face flatter than 45 deg except horizontal bridges and cantilevers (listed).
+    face flatter than 45 deg except horizontal bridges and cantilevers (listed). A longer
+    cantilever is accepted only inside a support box (printed on slicer support).
     Returns the horizontal-face rows (z, kind, span, area, bbox)."""
     assert s.isValid() and len(s.Solids) == 1, "%s: not one valid solid" % name
     assert close(s.BoundBox.ZMin, zb), "%s: ZMin %.3f != bed %.3f" % (name, s.BoundBox.ZMin, zb)
@@ -647,12 +606,18 @@ def printable(s, zb, name, verbose=True):
     assert not steep, "%s: down faces flatter than 45 deg: %s" % (name, steep)
     fl = [r for r in rows if r[1] == "float"]
     assert not fl, "%s: faces that start in mid-air: %s" % (name, fl)
-    cl = [r for r in rows if r[3] > MAX_CANTILEVER]
+    def supported(r):
+        x0, x1, y0, y1 = r[5]
+        return any(all(_bb_has(b.BoundBox, V(x, y, r[0]), 0.01) for x in (x0, x1) for y in (y0, y1))
+                   for b in support)
+
+    cl = [r for r in rows if r[3] > MAX_CANTILEVER and not supported(r)]
     assert not cl, "%s: cantilevers longer than %.1f: %s" % (name, MAX_CANTILEVER, cl)
     if verbose:
         print("%s: horizontal down faces above the bed: %d" % (name, len(rows)))
         for r in rows:
-            print("  z %.3f %-10s span %.3f free %.3f area %.3f bbox %s" % r)
+            note = "  <- slicer support" if r[3] > MAX_CANTILEVER else ""
+            print("  z %.3f %-10s span %.3f free %.3f area %.3f bbox %s" % r + note)
     return rows
 
 
@@ -734,12 +699,12 @@ def latch(f, m):
     assert v5 > 0.05, "latch coupon: pulled 0.5 does not interfere: %.4f" % v5
     pulled = sf.copy(); pulled.translate(V(0, 0.1, 0))
     assert pulled.common(sm).Volume < 1e-6, "latch coupon: pulled 0.1 interferes"
-    arm_rib(f, sf)
+    arm_travel_free(f, sf)
     window_open(m, sm)
     for d, pre in ((f, "D5_"), (m, "D5_"), (m, "K5_")):
         sketches_constrained(d, pre)
     rear_strip_footprint(f, sf, 1, "latch female")
-    printable(sf, 0.0, "latch female")
+    printable(sf, 0.0, "latch female", support=[arm_support(f)])
     printable(sm, val(m, "z_out_bot"), "latch male")
     print("latch coupon: mated common 0, pulled 0.5 common %.3f" % v5)
 
