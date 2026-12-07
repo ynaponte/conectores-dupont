@@ -5,8 +5,8 @@ roof bridge), clr_x = 0.15 / 0.25 / 0.35, clr_z unchanged. Each body has its own
 sheet (Params_015, ...) and object-name prefix (C015_, ...). 1 / 2 / 3 ID notches on the
 +X wall top tell them apart.
 
-Latch coupon: a 4-way mating pair. Female at stage 5 (it needs the arm rib to print);
-male at stage 5 with all material at Y < -latch_cut removed (tongues and tongue rib).
+Latch coupon: a 4-way mating pair. Female at stage 5 (the arm prints on slicer support);
+male at stage 5 with all material at Y < -latch_cut removed (jumper tongues).
 """
 from . import female, male
 from .lib import context, hide_sketches, new_doc, params_sheet, pocket, poly_sketch, rect, sheet_expr

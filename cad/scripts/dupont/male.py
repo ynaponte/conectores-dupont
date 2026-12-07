@@ -131,16 +131,11 @@ def stage4_latches(body):
 
 
 def stage5_details(body):
-    """Tie notches, pin-1 mark, bed chamfer, then the tongue rib. The rib is padded after
-    the chamfer: its rib_t (0.5) bed face cannot take two chamfer_bed (0.3) chamfers."""
+    """Tie notches, pin-1 mark, bed chamfer. No print rib under the jumper tongues: it
+    would stop their flexing; they are printed on slicer support."""
     tie_notches(body, "M", -1)
     pin_mark(body, "M", -1)
     bed_chamfer(body, "M", "z_out_bot", -1)
-    # Tongue rib: female frame Y t_rib_y..+rib_t, mirrored; under the tongue ends, from the
-    # bed to the tongue bottoms; rib_gap from each cavity wall.
-    sk = poly_sketch(body, "D5_M_tongue_rib", "YZ_Plane",
-                     [rect("-(t_rib_y + rib_t)", "-t_rib_y", "z_out_bot", "0")])
-    pad(body, "D5_M_tongue_rib_pad", sk, "W_cav - 2*rib_gap", symmetric=True)
 
 
 def build(doc, stage):
