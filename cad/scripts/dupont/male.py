@@ -5,7 +5,7 @@ XZ_Plane sketch: local (x, y) = global (X, Z).
 YZ_Plane sketch: local (x, y) = global (Y, Z).
 """
 from .female import latch_xy, tab_rects_yz
-from .lib import hide_sketches, pad, poly_sketch, rect
+from .lib import hide_sketches, pad, pocket, poly_sketch, rect
 
 Z_CAV_TOP = "floor_t + H_cav"
 Y_REAR = "-(body_len + relief_len)"
@@ -97,10 +97,37 @@ def stage2_blocking(body):
     prism("socket", rect("x_out_neg", "x_out_pos", "0", "sock_depth"), "z_out_top")
 
 
+def stage3_cavities(body):
+    """Cavity, lip aperture and relief gap (YZ sketches, pockets symmetric in X), the
+    recess under the tongues (XY) and the stepped socket inner (XZ)."""
+    sk = poly_sketch(body, "C3_M_cavity", "YZ_Plane",
+                     [rect("-body_len", "-lip_t", "floor_t", Z_CAV_TOP)])
+    pocket(body, "C3_M_cavity_pocket", sk, "W_cav", symmetric=True)
+    sk = poly_sketch(body, "C3_M_lip", "YZ_Plane",
+                     [rect("-lip_t", "0", "floor_t + lip_in", Z_CAV_TOP + " - lip_in")])
+    pocket(body, "C3_M_lip_pocket", sk, "W_cav", symmetric=True)
+    # Relief gap: everything between the two relief walls, full height.
+    sk = poly_sketch(body, "C3_M_relief", "YZ_Plane",
+                     [rect(Y_REAR, "-body_len", "z_out_bot", "H_body")])
+    pocket(body, "C3_M_relief_pocket", sk, "W_cav", symmetric=True)
+    # Recess under the tongues, open to the +X face (no skirt on +X). XY sketch at Z 0,
+    # pocket to -Z. It includes the part under the relief walls.
+    sk = poly_sketch(body, "C3_M_recess", "XY_Plane",
+                     [rect("-W_cav/2", "W_body/2", Y_REAR, "-y_t_root")])
+    pocket(body, "C3_M_recess_pocket", sk, "-z_out_bot")
+    # Socket inner: XZ sketch at Y = 0. Its normal is -Y; a pocket (not reversed) cuts
+    # against it, to +Y.
+    sk = poly_sketch(body, "C3_M_socket", "XZ_Plane", [socket_inner_xz()])
+    pocket(body, "C3_M_socket_pocket", sk, "sock_depth")
+
+
 def build(doc, stage):
     body = doc.addObject("PartDesign::Body", "Body")
     stage1_sketches(body)
     if stage >= 2:
         stage2_blocking(body)
+    if stage >= 3:
+        stage3_cavities(body)
+    if stage >= 2:
         hide_sketches(doc)
     return body

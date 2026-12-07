@@ -138,6 +138,28 @@ def stage2_blocking(body):
     prism("key", rect("key_x", "W_body/2", "0", "sock_depth"), "key_h", offset="H_body")
 
 
+def stage3_cavities(body):
+    """Cavity, lip aperture and relief gap (YZ sketches, pockets symmetric in X) and the
+    +X wall step (XY sketch, pocket to +Z)."""
+    sk = poly_sketch(body, "C3_F_cavity", "YZ_Plane",
+                     [rect("lip_t", "body_len", "floor_t", Z_CAV_TOP)])
+    pocket(body, "C3_F_cavity_pocket", sk, "W_cav", symmetric=True)
+    sk = poly_sketch(body, "C3_F_lip", "YZ_Plane",
+                     [rect("0", "lip_t", "floor_t + lip_in", Z_CAV_TOP + " - lip_in")])
+    pocket(body, "C3_F_lip_pocket", sk, "W_cav", symmetric=True)
+    # Relief gap: everything between the two relief walls, full height.
+    sk = poly_sketch(body, "C3_F_relief", "YZ_Plane",
+                     [rect("body_len", Y_REAR, "0", "H_body")])
+    pocket(body, "C3_F_relief_pocket", sk, "W_cav", symmetric=True)
+    # +X wall step. The guard's Y range stays: the guard is joined to the wall there.
+    x0 = "W_body/2 - wall_step"
+    sk = poly_sketch(body, "C3_F_step", "XY_Plane", [
+        rect(x0, "W_body/2", "wall_step_y", "guard_y0"),
+        rect(x0, "W_body/2", "guard_y0 + guard_t", Y_REAR),
+    ])
+    pocket(body, "C3_F_step_pocket", sk, "H_body", reverse=True)
+
+
 def tongue_features(body, tag, sg):
     """Slits, floor removal, tongue hooks and nail steps. sg = +1 female, -1 male (Y -> -Y).
     Shared by female and male: the male values are the female values mirrored in Y."""
@@ -233,5 +255,8 @@ def build(doc, stage):
     stage1_sketches(body)
     if stage >= 2:
         stage2_blocking(body)
+    if stage >= 3:
+        stage3_cavities(body)
+    if stage >= 2:
         hide_sketches(doc)
     return body
