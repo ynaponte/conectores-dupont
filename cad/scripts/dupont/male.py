@@ -1,5 +1,5 @@
 """Male part (plug). It prints on its Z 0 face, in 0.2 mm layers, without supports.
-The functions with sg = -1 also build the female; tabs and pin_mark are on the female only.
+The functions with sg = -1 also build the female.
 
 XY_Plane sketch: local (x, y) = global (X, Y).
 XZ_Plane sketch: local (x, y) = global (X, Z).
@@ -32,26 +32,6 @@ def housings_xy(doc):
         xc = "(%d - (N - 1)/2)*pitch" % i
         out.append(rect("%s - house_w/2" % xc, "%s + house_w/2" % xc, "lip_t", "lip_t + house_l"))
     return out
-
-
-def tab_ys(doc, sg):
-    """(low, high) Y expressions of the break-off tabs of a tongue slit: tab_n equally
-    spaced from the tongue root to the tongue end, then one that ends tab_gap short of the tip.
-    sg = +1 male, -1 female (Y -> -Y)."""
-    n = int(round(val(doc, "tab_n")))
-    centres = ["y_t_root + %d*(y_t_end - y_t_root)/(tab_n + 1)" % j for j in range(1, n + 1)]
-    centres.append("y_t_end - tab_gap - tab_t/2")
-    out = []
-    for yc in centres:
-        y0, y1 = "%s - tab_t/2" % yc, "%s + tab_t/2" % yc
-        out.append((y0, y1) if sg > 0 else ("-(%s)" % y1, "-(%s)" % y0))
-    return out
-
-
-def tab_rects_yz(doc, sg):
-    """The break-off tab positions in a tongue slit (construction).
-    sg = +1 male, -1 female (Y -> -Y)."""
-    return [rect(y0, y1, "0", "tab_h") for y0, y1 in tab_ys(doc, sg)]
 
 
 def latch_xy():
@@ -229,7 +209,7 @@ def stage4_latches(body):
         for y0 in ("ridge_y", "ridge_y + ridge_step")
     ])
     pad(body, "L4_M_ridges_pad", sk, "H_body")
-    tongue_features(body, "M", +1)
+    tongue_features(body, "M", +1, "0")
 
 
 def y_cut(body, name, loops, y0, length):
@@ -239,35 +219,33 @@ def y_cut(body, name, loops, y0, length):
     return pocket(body, name + "_pocket", sk, length)
 
 
-def slits_x(n, sg):
+def slits_x(n):
     """(x0, x1) expressions of the N+1 tongue slits, each pitch - tongue_w wide, centered
-    between the housings. On the male the two outer slits end at the cavity walls, so that
-    no wall hangs over them: the outer tongues are narrower."""
+    between the housings. The two outer slits end at the cavity walls, so that no wall hangs
+    over them: the outer tongues are narrower."""
     out = []
     for k in range(n + 1):
         xc = "(%d - N/2)*pitch" % k
         out.append(("%s - (pitch - tongue_w)/2" % xc, "%s + (pitch - tongue_w)/2" % xc))
-    if sg > 0:
-        out[0] = ("-W_cav/2", "-W_cav/2 + (pitch - tongue_w)")
-        out[-1] = ("W_cav/2 - (pitch - tongue_w)", "W_cav/2")
+    out[0] = ("-W_cav/2", "-W_cav/2 + (pitch - tongue_w)")
+    out[-1] = ("W_cav/2 - (pitch - tongue_w)", "W_cav/2")
     return out
 
 
-def tongues_x(n, sg):
+def tongues_x(n):
     """(x0, x1) expressions of the N tongues."""
-    if sg > 0:
-        s = slits_x(n, sg)
-        return [(s[i][1], s[i + 1][0]) for i in range(n)]
-    out = []
-    for i in range(n):
-        xc = "(%d - (N - 1)/2)*pitch" % i
-        out.append(("%s - tongue_w/2" % xc, "%s + tongue_w/2" % xc))
-    return out
+    s = slits_x(n)
+    return [(s[i][1], s[i + 1][0]) for i in range(n)]
 
 
-def tongue_features(body, tag, sg):
-    """Slits, floor removal, tongue hooks and (female only) nail steps. sg = +1 male, -1 female
-    (Y -> -Y). Shared by male and female: the female Y values are the male ones mirrored."""
+def above(bot, e):
+    """Z expression e above the bed face bot. A plain "0" stays out of the expression."""
+    return e if bot == "0" else "%s + %s" % (bot, e)
+
+
+def tongue_features(body, tag, sg, bot):
+    """Slits, floor removal and tongue hooks. sg = +1 male, -1 female (Y -> -Y); bot: Z of
+    the bed face. Shared by male and female: the female Y values are the male ones mirrored."""
     def y(e):
         return e if sg > 0 else "-(%s)" % e
 
@@ -284,17 +262,19 @@ def tongue_features(body, tag, sg):
     doc = body.Document
     n = int(round(val(doc, "N")))
     fl = "floor_t"
-    # Tongue slits: Z 0..floor_t (XY sketch, pocket to +Z).
-    slits = [xyrect(x0, x1, "y_t_root", "y_t_end") for x0, x1 in slits_x(n, sg)]
-    sk = poly_sketch(body, "L4_%s_slits" % tag, "XY_Plane", slits)
-    pocket(body, "L4_%s_slits_pocket" % tag, sk, fl, reverse=True)
+    # Tongue slits: Z bot..floor_t (XY sketch, pocket to +Z).
+    slits = [xyrect(x0, x1, "y_t_root", "y_t_end") for x0, x1 in slits_x(n)]
+    sk = poly_sketch(body, "L4_%s_slits" % tag, "XY_Plane", slits,
+                     offset=None if bot == "0" else bot)
+    pocket(body, "L4_%s_slits_pocket" % tag, sk, fl if bot == "0" else fl + " - " + bot,
+           reverse=True)
     # Floor removal behind the tongue ends, full cavity width.
-    sk = poly_sketch(body, "L4_%s_floor" % tag, "YZ_Plane", [yrect("y_t_end", "body_len", "0", fl)])
+    sk = poly_sketch(body, "L4_%s_floor" % tag, "YZ_Plane", [yrect("y_t_end", "body_len", bot, fl)])
     pocket(body, "L4_%s_floor_pocket" % tag, sk, "W_cav", symmetric=True)
     # Tongue hooks: footprint (XY) padded up to the hook top, then the raked catch face
     # and the ramp are cut (YZ). The catch face top leans tongue_rake_d toward the housing.
     feet = [xyrect(x0, x1, "y_t_catch - tongue_rake_d", "y_t_catch + tongue_hook_flat + tongue_ramp")
-            for x0, x1 in tongues_x(n, sg)]
+            for x0, x1 in tongues_x(n)]
     sk = poly_sketch(body, "L4_%s_thook" % tag, "XY_Plane", feet)
     pad(body, "L4_%s_thook_pad" % tag, sk, fl + " + tongue_hook_h")
     top = fl + " + tongue_hook_h"
@@ -310,36 +290,24 @@ def tongue_features(body, tag, sg):
         (y("y_t_catch + tongue_hook_flat + tongue_ramp"), fl),
     ]])
     pocket(body, "L4_%s_tramp_pocket" % tag, sk, "W_cav", symmetric=True)
-    if sg > 0:
-        return          # a nail step would start in mid-air on the bed side of the male
-    # Nail steps under the tongue ends (slits between the tongues: one cut, cavity width).
-    sk = poly_sketch(body, "L4_%s_nail" % tag, "YZ_Plane",
-                     [yrect("y_t_end - nail_l", "y_t_end", "0", "nail_h")])
-    pocket(body, "L4_%s_nail_pocket" % tag, sk, "W_cav", symmetric=True)
 
 
-def tabs(body, tag, sg):
-    """Break-off tabs: tab_n + 1 in each of the N+1 tongue slits, as loose plates in their own
-    body "Tabs", so that they break out easily. X: tab_gap short of both slit faces (the
-    parts print on the -X face, so X is up). Y: tab_t. Z: 0..tab_h. The side walls reach
-    over the two outer slits, so those tabs stop tab_gap inside on each Z face. Two XY
-    sketches (inner slits, outer slits), padded to +Z. sg = +1 male, -1 female (Y -> -Y)."""
-    doc = body.Document
-    plates = doc.addObject("PartDesign::Body", oname("Tabs"))
-    plates.AllowCompound = True
-    hs = "((pitch - tongue_w)/2 - tab_gap)"
-    n_ways = int(round(val(doc, "N")))
-    inner, outer = [], []
-    for k in range(n_ways + 1):
-        xc = "(%d - N/2)*pitch" % k
-        for y0, y1 in tab_ys(doc, sg):
-            loop = rect("%s - %s" % (xc, hs), "%s + %s" % (xc, hs), y0, y1)
-            (outer if k in (0, n_ways) else inner).append(loop)
-    sk = poly_sketch(plates, "D5_%s_tabs" % tag, "XY_Plane", inner)
-    pad(plates, "D5_%s_tabs_pad" % tag, sk, "tab_h", solids=len(inner))
-    sk = poly_sketch(plates, "D5_%s_tabs_edge" % tag, "XY_Plane", outer, offset="tab_gap")
-    pad(plates, "D5_%s_tabs_edge_pad" % tag, sk, "tab_h - 2*tab_gap",
-        solids=len(inner) + len(outer))
+def tongue_chamfers(body, tag, sg, bot):
+    """45 degree chamfers slit_chf against the squashed first layer: both edges of each tongue
+    and its tip, so that the slits do not fuse (the cavity walls stay whole)."""
+    n = int(round(val(body.Document, "N")))
+    c, top = "slit_chf", above(bot, "slit_chf")
+    loops = []
+    for k, (x0, x1) in enumerate(slits_x(n)):
+        lo = x0 if k == 0 else "%s - %s" % (x0, c)
+        hi = x1 if k == n else "%s + %s" % (x1, c)
+        loops.append([(lo, bot), (hi, bot), (x1, top), (x0, top)])
+    y_cut(body, "D5_%s_slit_chf" % tag, loops, "y_t_root" if sg > 0 else "-y_t_end",
+          "y_t_end - y_t_root")
+    s = "" if sg > 0 else "-"
+    sk = poly_sketch(body, "D5_%s_tip_chf" % tag, "YZ_Plane", [[
+        ("%s(y_t_end - slit_chf)" % s, bot), (s + "y_t_end", bot), (s + "y_t_end", top)]])
+    pocket(body, "D5_%s_tip_chf_pocket" % tag, sk, "W_cav", symmetric=True)
 
 
 def tie_notches(body):
@@ -354,37 +322,9 @@ def tie_notches(body):
     pocket(body, "D5_M_tie_pocket", sk, "W_body", symmetric=True)
 
 
-def pin_mark(body, tag, sg):
-    """Pin-1 mark: equilateral triangle (side mark_size, length mark_len along Y), padded
-    mark_h up from the top. Male: on the body top (Z H_body), X center mark_xm, apex at
-    Y mark_ym, base at mark_ym + mark_len (it points to -Y, to the female). Female: on the
-    socket roof (Z z_out_top), X center mark_xf, base at Y mark_yf, apex at mark_yf +
-    mark_len (it points to +Y, to the socket mouth)."""
-    if sg > 0:
-        x, y, z = "mark_xm", "mark_ym", "H_body"
-        tri = [(x, y), ("%s + mark_size/2" % x, "%s + mark_len" % y), ("%s - mark_size/2" % x, "%s + mark_len" % y)]
-    else:
-        x, y, z = "mark_xf", "mark_yf", "z_out_top"
-        tri = [("%s - mark_size/2" % x, y), ("%s + mark_size/2" % x, y), (x, "%s + mark_len" % y)]
-    sk = poly_sketch(body, "D5_%s_mark" % tag, "XY_Plane", [tri], offset=z)
-    pad(body, "D5_%s_mark_pad" % tag, sk, "mark_h")
-
-
 def bed_chamfers(body):
-    """45 degree chamfers against the squashed first layer. slit_chf: both edges of each
-    tongue and its tip, so that the slits do not fuse (the cavity walls stay whole).
-    bed_chf: the outer edges that enter the socket (-X face, front, blade)."""
-    n = int(round(val(body.Document, "N")))
-    c = "slit_chf"
-    loops = []
-    for k, (x0, x1) in enumerate(slits_x(n, +1)):
-        lo = x0 if k == 0 else "%s - %s" % (x0, c)
-        hi = x1 if k == n else "%s + %s" % (x1, c)
-        loops.append([(lo, "0"), (hi, "0"), (x1, c), (x0, c)])
-    y_cut(body, "D5_M_slit_chf", loops, "y_t_root", "y_t_end - y_t_root")
-    sk = poly_sketch(body, "D5_M_tip_chf", "YZ_Plane",
-                     [[("y_t_end - slit_chf", "0"), ("y_t_end", "0"), ("y_t_end", "slit_chf")]])
-    pocket(body, "D5_M_tip_chf_pocket", sk, "W_cav", symmetric=True)
+    """45 degree chamfers bed_chf against the squashed first layer: the outer edges that enter
+    the socket (-X face, front, blade)."""
     y_cut(body, "D5_M_side_chf", [
         [("-W_body/2", "0"), ("-W_body/2 + bed_chf", "0"), ("-W_body/2", "bed_chf")],
         [("x_blade_out - bed_chf", "0"), ("x_blade_out", "0"), ("x_blade_out", "bed_chf")],
@@ -397,6 +337,7 @@ def bed_chamfers(body):
 def stage5_details(body):
     """Cable-tie notches and bed chamfers."""
     tie_notches(body)
+    tongue_chamfers(body, "M", +1, "0")
     bed_chamfers(body)
 
 

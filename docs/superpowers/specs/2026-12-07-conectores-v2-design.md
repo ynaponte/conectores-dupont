@@ -1,8 +1,8 @@
 # Conectores DuPont, versão 2 — projeto
 
-Data: 2026-12-07; macho revisto em 2026-12-28 (seção "Revisão do macho", que vale sobre o
-resto do documento no que toca ao macho). Estado: o macho revisto espera o teste de impressão;
-a fêmea não imprime e será refeita em outra tarefa. Plano: `docs/superpowers/plans/2026-12-07-conectores-v2.md`
+Data: 2026-12-07; as duas peças revistas em 2026-12-28 (seções "Revisão do macho" e "Revisão da
+fêmea", que valem sobre as decisões mais antigas deste documento). Estado: as peças revistas
+esperam o teste de impressão. Plano original: `docs/superpowers/plans/2026-12-07-conectores-v2.md`
 (medidas completas na seção "Geometry").
 
 > **Nomes trocados em 2026-12-28.** Macho é a peça com a trava lateral, que entra no bocal;
@@ -26,10 +26,10 @@ protótipo vestível, travas críticas) e muda a geometria para imprimir bem.
 
 O teste de impressão mostrou as linguetas fundidas entre si e com as paredes, e as pontas
 delas sem apoio. Decisões do usuário: imprimir o macho sobre a face da vista Base (Z 0), em
-camadas de 0,2 mm, **sem nenhum suporte**; topo plano; sem tabs. A fêmea não mudou.
+camadas de 0,2 mm, **sem nenhum suporte**; topo plano; sem tabs.
 
 - **Topo:** saíram o degrau de polarização e a marca do pino 1. Contra a inversão fica só a
-  trava: o macho invertido ainda entra no bocal atual, mas deslocado 2,6 a 3 mm de lado e sem
+  trava: o macho invertido ainda entra no bocal, mas deslocado 2,6 a 3 mm de lado e sem
   travar; o usuário considera isso suficiente, porque os pinos não encaixam.
 - **Fendas das linguetas:** 0,8 mm (eram 0,5). As externas terminam na parede da cavidade, sem
   ressalto sobre elas. Linguetas de 1,74 mm no centro e 1,44 mm nas pontas (eram 2,04).
@@ -39,13 +39,37 @@ camadas de 0,2 mm, **sem nenhum suporte**; topo plano; sem tabs. A fêmea não m
 - **Gancho da trava:** começa em Z 0,6 (`hook_z0`) e abre a 45° por baixo; encaixe total de
   Z 1,5 a 4,2 (2,7 mm).
 - **Alturas em múltiplos de 0,2 mm:** cavidade 2,8, corpo 5,0, lábio 0,4. Folga vertical total
-  no bocal 0,35 (era 0,40); retenção mínima do jumper na lingueta 0,30 (era 0,35).
+  no bocal 0,40; retenção mínima do jumper na lingueta 0,30 (era 0,35).
 - Só três lugares atravessam o vazio, como pontes: o teto da cavidade e o lábio (10,4 mm) e os
   entalhes de baixo da abraçadeira (2,6 mm). `checks.bed_print_check` fatia a peça a cada
   0,2 mm e recusa qualquer outro balanço além de 45°.
-- Os valores próprios do macho estão em `MALE` e `MALE_EXTRA` (`params.py`).
 
-## Decisões do usuário
+## Revisão da fêmea (2026-12-28)
+
+Mesmos problemas e mesmas regras do macho: face Base na mesa, camadas de 0,2 mm, sem suportes,
+sem tabs. As medidas comuns (cavidade, corpo, lábio, linguetas, fendas, chanfros) são agora as
+mesmas nas duas peças, em `PARAMS` (`params.py`).
+
+- **Linguetas:** ficavam 1,2 mm acima da base e imprimiam no ar. Agora ficam deitadas na mesa,
+  com o mesmo 1,0 mm de espessura: até a altura antiga teriam 2,2 mm e seriam cerca de 10 vezes
+  mais rígidas. O jumper continua na mesma altura, alinhado com o macho, apoiado no piso
+  à frente das raízes e em um apoio na ponta de cada lingueta (`rest_y`). Uma rampa de 45° na
+  raiz guia o jumper até o piso. Deformação na raiz: 1,1 %.
+- **Paredes traseiras:** as duas vão até a mesa, com os entalhes da abraçadeira na mesma altura.
+- **Topo do bocal:** teto interno plano em Z 5,2; topo externo em 6,2 (era 7,35). Folga de 0,20
+  sobre o macho.
+- **Abertura dos jumpers:** Z 1,4 a 3,4, igual à do macho (era 1,45 a 3,30).
+  `checks.aperture_checks` compara as duas. No bocal ela parece deslocada para o lado porque o
+  bocal tem espaço extra para a trava; em X está centrada com a do macho.
+- **Janela da trava:** Z 0,4 a 4,6: o jogo vertical do macho (±0,20) mais 0,2 mm de tolerância.
+- **Marca do pino 1:** mantida no topo do bocal.
+- Atravessam o vazio, como pontes: o teto do bocal (16 mm), o teto da cavidade e o lábio
+  (10,4 mm), a janela da trava (2,7 mm) e os entalhes de baixo da abraçadeira (2,6 mm).
+
+## Decisões do usuário (2026-12-07)
+
+As de impressão de lado, tabs, suportes, brim e margem da janela foram substituídas pelas
+revisões acima.
 
 - Trava lateral no macho. Soltura acidental não é preocupação.
 - Impressão **de lado**, sobre a face −X (pino 1 para baixo). Confirmado para a fêmea; para o
@@ -62,7 +86,10 @@ camadas de 0,2 mm, **sem nenhum suporte**; topo plano; sem tabs. A fêmea não m
 - Desenvolvimento com subagentes, com parada para aprovação ao fim de cada tarefa.
 - Só 4 vias.
 
-## Decisões do construtor (aprovadas no plano)
+## Decisões do construtor (aprovadas no plano de 2026-12-07)
+
+As de tabs, saia sob a parede +X, polarização, chanfros de mesa e ressalto da fenda externa
+foram substituídas pelas revisões acima.
 
 - Linguetas de 1,0 mm nas duas peças, como na V1.
 - Tabs nas 5 fendas, em um corpo separado (`Tabs`) em cada arquivo. Nas 2 fendas das pontas
@@ -79,45 +106,28 @@ camadas de 0,2 mm, **sem nenhum suporte**; topo plano; sem tabs. A fêmea não m
 ## Falha mesmo "funcionando"
 
 - Macho trava invertido (troca VCC e GND).
-- Tab que gruda e não sai, ou lingueta que não flete depois de tirá-la.
+- Lingueta que não flete.
 
 ## Medidas finais (medidas no modelo, `clr_x` 0,20)
 
 | Peça | X (largura) | Y (comprimento) | Z (altura) | Volume |
 |---|---|---|---|---|
 | Macho | 19,36 | 23,60 | 5,00 | 781,6 mm³ |
-| Fêmea | 18,36 | 35,00 | 8,95 | 1798,5 mm³ |
-| Acopladas | 20,76 | 44,60 | 8,95 | |
+| Fêmea | 18,36 | 35,00 | 7,80 | 1632,5 mm³ |
+| Acopladas | 20,76 | 44,60 | 7,80 | |
 
-- Trava: sobreposição do gancho 0,70; folga axial 0,20; janela da fêmea Y 9,0 a 11,7, Z 0,35 a 4,60.
-- Tabs (só na fêmea): 25, 1,0 (Y) × 1,0 (Z) × 0,3 (X, a altura na impressão), 0,1 mm das duas
-  faces da fenda de 0,5; nas fendas das pontas, 0,8 em Z. Centradas a 7,3, 9,6, 11,9, 14,2 e
-  15,9 mm da face de acoplamento (a da ponta termina 0,1 mm antes do fim da lingueta). Volumes da tabela: só a peça, sem as tabs.
-- Arquivos: `stl/dupont_4v_male.stl`, só a peça, com a face de impressão em Z 0;
-  `stl/dupont_4v_female.stl`, na orientação do modelo, com a peça e as 25 tabs (26 sólidos).
+- Trava: sobreposição do gancho 0,70; folga axial 0,20; janela da fêmea Y 9,0 a 11,7, Z 0,4 a 4,6.
+- Arquivos: `stl/dupont_4v_male.stl` e `stl/dupont_4v_female.stl`, prontos para imprimir sem girar.
 
-## Impressão do macho
+## Impressão das duas peças
 
 PLA, bico 0,4 mm, camada 0,2 mm (a primeira também).
 
-1. Importar o STL sem girar: a face Base já está em Z 0. Sem suportes.
+1. Importar o STL sem girar: a face Base já está para baixo. Sem suportes.
 2. Compensação de pé de elefante no Orca: manter 0,1. Ela soma com os chanfros do CAD: 0,4 mm
    por lado na primeira camada (eram 0,1). Com mais que isso, a base das linguetas das pontas
    (0,84 mm no CAD) fica fina demais para aderir.
-3. Ajustar a ponte para o teto da cavidade (vão de 10,4 mm).
-
-## Impressão da fêmea (versão atual, a refazer)
-
-PLA, bico 0,4 mm, camada 0,1 mm.
-
-1. No fatiador (o STL não vem girado), deitar a peça sobre a face −X (pino 1 para baixo):
-   −90° em Y pela regra da mão direita.
-2. Manter a peça e as tabs juntas: importar o STL como um objeto só, sem separar em partes
-   soltas nem reposicionar. Usar brim.
-3. As tabs não substituem os outros suportes (cavidade, bocal, paredes traseiras, trava):
-   adicioná-los na preparação. Nenhum suporte dentro das fendas das linguetas.
-4. Depois de imprimir, empurrar as tabs para fora das fendas (estão soltas; se alguma grudar,
-   passar uma lâmina fina). Conferir pelo degrau de unha que cada lingueta flete sozinha.
+3. Ajustar as pontes: teto da cavidade (10,4 mm) e, na fêmea, teto do bocal (16 mm).
 
 ## Ajustar a folga `clr_x` e refazer
 
@@ -127,20 +137,21 @@ No console Python do FreeCAD, trocando `<repositório>` pela pasta do projeto:
 import sys
 sys.path.insert(0, r"<repositório>/cad/scripts")
 from dupont import run
-run.main(stage=5, n=4, overrides={"clr_x": 0.25})   # só o macho; fêmea: save=("female",)
-run.export()                                        # só o macho; fêmea: parts=("female",)
+run.main(stage=5, n=4, overrides={"clr_x": 0.25})   # só uma peça: save=("male",)
+run.export()                                        # só uma peça: parts=("male",)
 ```
 
 - Leva cerca de 5 minutos, com o FreeCAD sem responder: `run.main` refaz as duas peças e roda
   todas as verificações.
-- Grava os arquivos reais do macho (`cad/dupont_4v_male.FCStd` e, no `export`, `stl/`) com
-  o valor trocado; a fêmea é montada só para conferir o encaixe, em um documento `_tmp`. Uma execução sem `overrides` volta a 0,20.
+- Grava os arquivos reais (`cad/dupont_4v_*.FCStd` e, no `export`, `stl/`) com o valor trocado.
+  Uma peça fora de `save` é montada só para conferir o encaixe, em um documento `_tmp`. Uma
+  execução sem `overrides` volta a 0,20.
 - `run.export()` só exporta peças completas (estágio 5), salvas e recalculadas; se recusar,
   salvar ou fechar o documento. Os STL antigos só são trocados quando as duas malhas passam.
 - Verificações passaram com `clr_x` 0,15, 0,20 e 0,35.
 
 ## Só a impressão confirma
 
-Macho: se as fendas de 0,8 mm ficam abertas e as linguetas flexionam; se as pontes do teto não
-descem sobre os jumpers. Fêmea: se as tabs soltas imprimem no lugar sem serem arrastadas pelo bico, se sustentam as
-linguetas e saem com facilidade; força e vida das travas; retenção dos jumpers.
+Se as fendas de 0,8 mm ficam abertas e as linguetas flexionam; se as pontes não cedem sobre os
+jumpers (cavidade) e sobre o macho (bocal, 16 mm de vão e 0,20 de folga); se o jumper corre bem
+entre o piso e o apoio da ponta na fêmea; força e vida das travas; retenção dos jumpers.

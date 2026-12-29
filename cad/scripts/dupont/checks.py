@@ -1,5 +1,4 @@
 """Stage checks. m = male document (plug), f = female document (socket)."""
-import bisect
 import math
 
 import FreeCAD as App
@@ -20,8 +19,18 @@ def close(a, b):
 
 
 def body_h(d):
-    """Height of the body from the primitive Params (male and female differ)."""
+    """Height of the body from the primitive Params."""
     return val(d, "floor_t") + val(d, "house_h") + val(d, "clr_z") + val(d, "wall_roof")
+
+
+def sock_top(f):
+    """Outside top of the socket (Z z_out_top) from the primitive Params."""
+    return body_h(f) + val(f, "clr_mate") + val(f, "sock_roof")
+
+
+def bed_z(d, sg):
+    """Z of the bed face: male (sg = +1) 0, female (sg = -1) under the socket floor."""
+    return 0.0 if sg > 0 else -val(d, "clr_mate") - val(d, "sock_floor")
 
 
 def stage1(m, f):
@@ -42,8 +51,7 @@ def stage1(m, f):
     side = q("clr_mate") + q("sock_wall")
     assert close(width_x(f, "S1_F_front"), (half_body + side) + (blade_side + side))
     assert close(zmax(m, "S1_M_front"), body_h(m))                  # flat top
-    assert close(zmax(f, "S1_F_front"),
-                 body_h(f) + val(f, "key_h") + q("clr_mate") + val(f, "key_cap"))
+    assert close(zmax(f, "S1_F_front"), sock_top(f))
 
 
 # Last blocking feature of each part. Its Shape is the Body at the end of stage 2.
@@ -85,8 +93,7 @@ def stage2(m, f):
             0, q("body_len") + q("relief_len_m"), 0, h_body)
     bbox_is(bf, x_out_neg, x_blade_out + side,
             -(q("body_len") + q("relief_len")), q("sock_depth"),
-            -q("clr_mate") - q("sock_floor"),
-            h_female + val(f, "key_h") + q("clr_mate") + val(f, "key_cap"))
+            bed_z(f, -1), sock_top(f))
     # Female rear: the -X face is at x_out_neg, the +X face at W_body/2.
     sec = Part.Compound(bf.slice(V(0, 1, 0), -10.0)).BoundBox
     assert close(sec.XMin, x_out_neg) and close(sec.XMax, half_body), (sec.XMin, sec.XMax)
@@ -145,144 +152,15 @@ def _rigid(m):
     return shape(m).cut(_box(q("W_body")/2 + 0.001, 20, q("root_len"), 30, -2, 8))
 
 
-class _ProbeLine:
-    """inside() for points of one line parallel to Y, without one solid classification per
-    point (Shape.isInside builds a classifier over all faces each time).
-
-    The places where the line meets the boundary of the solid (section; the ends of the
-    overlap where the line lies in a face) split it into segments of one state. A segment
-    is classified once, with inside() at its middle, when a point in it is asked for. A
-    point within 1e-6 of a split gets its own inside() call.
-    """
-
-    def __init__(self, s, x, z, lo, hi):
-        self.s, self.x, self.z = s, x, z
-        cut = Part.makeLine(V(x, lo, z), V(x, hi, z)).section(s)
-        self.ys = sorted({lo, hi} | {v.Y for v in cut.Vertexes})
-        self.known = {}
-
-    def inside(self, y):
-        ys = self.ys
-        i = bisect.bisect_left(ys, y)
-        if not 0 < i < len(ys) or min(y - ys[i - 1], ys[i] - y) <= 1e-6:
-            return inside(self.s, V(self.x, y, self.z))
-        if i not in self.known:
-            self.known[i] = inside(self.s, V(self.x, (ys[i - 1] + ys[i])/2, self.z))
-        return self.known[i]
-
-
-STEP, PHASE = 0.1, 0.037        # sample k of an edge is at Y k*STEP + PHASE
-
-
-def floating_starts(s, support=()):
-    """The samples [(x, y, z, k)] that start in mid-air (see floating_lines)."""
-    e = 0.02
-    LEDGE = 0.2
-    bed = min(v.X + v.Z for v in s.Vertexes)
-    lo, hi = s.BoundBox.YMin - 1.0, s.BoundBox.YMax + 1.0
-    lines = {}                          # (x, z) of a probe line -> _ProbeLine
-
-    def probe(x, y, z):
-        key = (round(x, 6), round(z, 6))
-        if key not in lines:
-            lines[key] = _ProbeLine(s, x, z, lo, hi)
-        return lines[key].inside(y)
-
-    starts = []
-    for edge in s.Edges:
-        b = edge.BoundBox
-        if b.XLength > 1e-6 or b.ZLength > 1e-6 or b.YLength < 1e-6:
-            continue                    # not parallel to Y
-        x, z = b.XMin, b.ZMin
-        if x + z < bed + 1e-3:
-            continue
-        for k in range(int(math.floor(b.YMin/STEP)) - 1, int(math.ceil(b.YMax/STEP)) + 1):
-            y = k*STEP + PHASE
-            if not b.YMin + 1e-6 < y < b.YMax - 1e-6:
-                continue
-            if any(box.isInside(V(x, y, z)) for box in support):
-                continue
-            if (probe(x + e, y, z + e) and not probe(x - e, y, z + e)
-                    and not probe(x + e, y, z - e)
-                    and not probe(x + LEDGE, y, z - LEDGE)):
-                starts.append((x, y, z, k))
-    return starts
-
-
-def floating_lines(s, support=(), starts=None):
-    """Corners that start in mid-air when the part is printed rolled 45 degrees about Y
-    (-X and -Z down), read from the unrotated shape.
-
-    Edges parallel to Y are sampled each 0.1 mm. A sample is a start point when the
-    material is straight above it and both sides at its height are empty. Points on the
-    bed (lowest x+z) and inside a support box (App.BoundBox) are ignored. So is a corner
-    with material at p+(LEDGE, 0, -LEDGE): the accepted 0.15 mm ledge where the outer +X
-    tongue slit passes W_cav/2.
-    The samples are off the 0.05 mm grid: an edge split at a sample point would cut one
-    run into two short ones.
-    starts: floating_starts(s) already computed for this shape (the support boxes then
-    only filter it).
-    Returns [(x, z, y_start, y_end)] for the runs longer than 3.0 mm.
-    """
-    if starts is None:
-        starts = floating_starts(s, support)
-    found = {}                          # (x, z) -> set of k
-    for x, y, z, k in starts:
-        if not any(box.isInside(V(x, y, z)) for box in support):
-            found.setdefault((round(x, 3), round(z, 3)), set()).add(k)
-    out = []
-    for (x, z), ks in sorted(found.items()):
-        ks = sorted(ks)
-        first = 0
-        for i in range(len(ks)):
-            if i + 1 == len(ks) or ks[i + 1] != ks[i] + 1:
-                if (ks[i] - ks[first] + 1)*STEP > 3.0 + 1e-9:
-                    out.append((x, z, round(ks[first]*STEP, 3), round((ks[i] + 1)*STEP, 3)))
-                first = i + 1
-    return out
-
-
-def support_boxes(d):
-    """Where slicer support is accepted on the female: the +X relief walls (X > 0,
-    |Y| > body_len)."""
-    big, eps = 1000.0, 1e-6
-    return [App.BoundBox(eps, -big, -big, big, -val(d, "body_len") - eps, big)]
-
-
-def floating_check(f, sf):
-    """Print floating_lines of the female. A positive control without support boxes, then
-    the places that must report nothing. (The male prints on Z 0: see bed_print_check.)"""
-    q = lambda a: val(f, a)
-    half_cav = (q("N")*q("pitch") + q("clr_x"))/2
-    half_body = half_cav + q("wall_side")
-    x_out_neg = -(half_body + q("clr_mate") + q("sock_wall"))
-    starts = floating_starts(sf)                    # one probe run for both lists
-    raw = floating_lines(sf, starts=starts)
-    rest = floating_lines(sf, support_boxes(f), starts=starts)
-    print("female floating_lines (x, z, y_start, y_end), no support:", raw)
-    print("female floating_lines, with support boxes:", rest)
-    assert not [l for l in rest if close(l[0], x_out_neg)], "female -X rear edge floats"
-    if f.getObject("L4_F_slits_pocket") is None:        # later: see detail_checks
-        # The female +X relief wall starts in the air (it needs the support box) ...
-        rear = -(q("body_len") + q("relief_len"))
-        assert any(close(x, half_cav) and close(z, 0) and close(y0, rear)
-                   for x, z, y0, y1 in raw), "floating_lines misses the female relief wall"
-        # ... and nothing else under the +X wall does.
-        under = [l for l in rest
-                 if half_cav - 1e-3 <= l[0] <= half_body + 1e-3 and l[1] <= 1e-3]
-        assert not under, ("female +X wall floats", under)
-
-
 def cavity_features(m, f, sm, sf):
-    """Relief gaps, male +X wall step, female recess and stepped socket (expected values
-    from the primitive Params)."""
+    """Relief gaps, male +X wall step, female rear walls and socket (expected values from
+    the primitive Params)."""
     q = lambda a: val(m, a)
     half_cav = (q("N")*q("pitch") + q("clr_x"))/2
     half_body = half_cav + q("wall_side")
     h_body, h_female = body_h(m), body_h(f)
-    key_x, key_h = val(f, "key_x"), val(f, "key_h")
     cm, depth, bl = q("clr_mate"), q("sock_depth"), q("body_len")
-    z_bot = -cm - q("sock_floor")
+    z_bot = bed_z(f, -1)
     rear_m, rear_f = bl + q("relief_len_m"), bl + q("relief_len")
     _empty(sm, _box(-half_cav, half_cav, bl, rear_m, 0, h_body), "male relief gap")
     _empty(sf, _box(-half_cav, half_cav, -rear_f, -bl, z_bot, h_female), "female relief gap")
@@ -295,19 +173,36 @@ def cavity_features(m, f, sm, sf):
     assert inside(sm, V((half_cav + x_step)/2, rear_m - 0.5, h_body/2)), "+X relief wall"
     assert inside(sm, V(half_body - q("wall_step")/2, q("wall_step_y") - 0.5, h_body/2)), \
         "+X wall before the step"
-    # Female recess under the tongues, open to the +X face (no skirt on +X).
-    yr = q("lip_t") + q("house_l") + q("clr_axial") - q("tongue_len")
-    _empty(sf, _box(-half_cav, half_body, -rear_f, -yr, z_bot, 0), "female recess")
-    _full(sf, _box(-(half_body + cm + q("sock_wall")), -half_cav, -bl, 0, z_bot, 0), "-X skirt")
-    assert inside(sf, V(0, -yr + 0.3, z_bot/2)), "female floor block in front of the recess"
-    # Socket: stepped inner profile, higher on the blade side.
+    # Both female side walls stand on the bed, over the full cavity length.
+    _full(sf, _box(-(half_body + cm + q("sock_wall")), -half_cav, -bl, 0, z_bot, h_female),
+          "female -X wall")
+    _full(sf, _box(half_cav, half_body, -bl, 0, z_bot, h_female), "female +X wall")
+    # Socket: flat roof.
     x_neg = -(half_body + cm)
     x_pos = half_body + q("blade_gap") + q("blade_t") + cm
-    x_key = key_x - cm
-    z_top, z_key = h_female + cm, h_female + key_h + cm
+    z_top = h_female + cm
     _empty(sf, _box(x_neg, x_pos, 0, depth, -cm, z_top), "socket")
-    _empty(sf, _box(x_key, x_pos, 0, depth, z_top, z_key), "socket key room")
-    _full(sf, _box(x_neg, x_key, 0, depth, z_top, z_key), "low socket roof")
+    _full(sf, _box(x_neg, x_pos, 0, depth, z_top, sock_top(f)), "socket roof")
+
+
+def aperture_checks(m, f, sm, sf):
+    """The lip apertures of the mated parts face each other: same width and height, centered
+    on the housings in X and in the middle of their room in Z."""
+    q = lambda a: val(m, a)
+    half_cav = (q("N")*q("pitch") + q("clr_x"))/2
+    z0, z1 = q("floor_t"), q("floor_t") + q("house_h") + q("clr_z")
+    y0, y1 = 0.25*q("lip_t"), 0.75*q("lip_t")
+    got = []
+    for s, ya, yb in ((sm, y0, y1), (sf, -y1, -y0)):
+        void = _box(-half_cav, half_cav, ya, yb, z0, z1).cut(s)
+        assert len(void.Solids) == 1, "lip aperture: not one opening"
+        b = void.BoundBox
+        got.append((b.XMin, b.XMax, b.ZMin, b.ZMax))
+    print("lip apertures (x0, x1, z0, z1): male %s, female %s"
+          % tuple([round(v, 3) for v in g] for g in got))
+    assert all(close(a, b) for a, b in zip(*got)), ("lip apertures not aligned", got)
+    for x0, x1, za, zb in got:
+        assert close(x0 + x1, 0) and close(za + zb, z0 + z1), ("lip aperture off center", got)
 
 
 def stage3(m, f):
@@ -330,18 +225,17 @@ def stage3(m, f):
         assert pin - lip <= val(f, "sock_depth") - 3.0
         assert pin - 2*lip - 3*ax >= 3.0
     cavity_features(m, f, sm, sf)
-    floating_check(f, sf)
+    aperture_checks(m, f, sm, sf)
 
 
-def tongue_layout(d, sg):
-    """(slits, tongues) as lists of (x0, x1), from the primitive Params. On the male the
-    outer slits end at the cavity walls and the outer tongues are narrower."""
+def tongue_layout(d):
+    """(slits, tongues) as lists of (x0, x1), from the primitive Params. The outer slits end
+    at the cavity walls and the outer tongues are narrower."""
     N, pitch, tw = int(round(val(d, "N"))), val(d, "pitch"), val(d, "tongue_w")
     sw, hw = pitch - tw, (N*pitch + val(d, "clr_x"))/2
     mid = [(k - N/2.0)*pitch for k in range(N + 1)]
     slits = [(x - sw/2, x + sw/2) for x in mid]
-    if sg > 0:
-        slits[0], slits[-1] = (-hw, -hw + sw), (hw - sw, hw)
+    slits[0], slits[-1] = (-hw, -hw + sw), (hw - sw, hw)
     return slits, [(slits[i][1], slits[i + 1][0]) for i in range(N)]
 
 
@@ -351,34 +245,41 @@ def tongues_free(d, s, sg):
     sg: +1 male (tongues at +Y), -1 female (tongues at -Y).
     """
     q = lambda a: val(d, a)
-    slits, tongues = tongue_layout(d, sg)
+    slits, tongues = tongue_layout(d)
     hw = (q("N")*q("pitch") + q("clr_x"))/2
     fl, hh = q("floor_t"), q("tongue_hook_h")
+    bot = bed_z(d, sg)
+    top = bot + fl                                         # the tongue is floor_t thick
     yc = q("lip_t") + q("house_l") + q("clr_axial")
     yr, ye = yc - q("tongue_len"), yc + q("tongue_tail")
     ys = lambda a, b: (min(sg*a, sg*b), max(sg*a, sg*b))   # Y range at the part side
     part = "male" if sg > 0 else "female"
     for k, (xa, xb) in enumerate(slits):                   # open over the full tongue length
-        _empty(s, _box(xa, xb, *ys(yr, ye), 0, fl), "%s slit %d" % (part, k))
+        _empty(s, _box(xa, xb, *ys(yr, ye), bot, fl), "%s slit %d" % (part, k))
         # Hook band: no material joins two hooks, or an outer hook to the cavity wall.
         x0, x1 = max(xa, -hw), min(xb, hw)
         _empty(s, _box(x0, x1, *ys(yr, ye), fl, fl + hh), "%s hook gap %d" % (part, k))
     # Floor removed behind the tongue ends.
-    _empty(s, _box(-hw, hw, *ys(ye, q("body_len")), 0, fl), "%s floor behind tongues" % part)
-    if sg < 0:                                             # female: recess under the tongues
-        _empty(s, _box(-hw, hw, *ys(yr, q("body_len")), -q("clr_mate") - q("sock_floor"), 0),
-               "female recess under the tongues")
+    _empty(s, _box(-hw, hw, *ys(ye, q("body_len")), bot, fl), "%s floor behind tongues" % part)
+    if sg < 0:                                             # female: room over the thin tongues
+        rise, rest = fl - top, q("rest_y")
+        _empty(s, _box(-hw, hw, *ys(yr, rest - rise), top, fl), "female room over the tongues")
+        # The housings rest on the floor in front of the roots and on the tongue ends.
+        _full(s, _box(-hw, hw, *ys(q("lip_t"), yr - rise), bot, fl), "female floor block")
+        end = q("lip_t") + q("house_l")
+        assert end - rest >= 2.0, ("housing rest too short", end - rest)
+        mid = yr - rise/2                                  # 45 degree lead-in at the root
+        assert inside(s, V(0, sg*(mid - 0.05), fl - rise/2 - 0.05)), "female lead-in: material"
+        assert not inside(s, V(0, sg*(mid + 0.05), fl - rise/2 + 0.05)), "female lead-in: void"
     hf = q("tongue_hook_flat")
     for i, (xa, xb) in enumerate(tongues):
         tag = "%s tongue %d" % (part, i)
-        if sg > 0:                                         # full to the tip, above the chamfers
-            _full(s, _box(xa, xb, *ys(yr, ye), q("slit_chf"), fl), tag)
-        else:
-            nl, nh = q("nail_l"), q("nail_h")
-            _full(s, _box(xa, xb, *ys(yr, ye - nl), 0, fl), tag)
-            _empty(s, _box(xa, xb, *ys(ye - nl, ye), 0, nh), tag + " nail step")
+        # Full to the tip, above the chamfers.
+        _full(s, _box(xa, xb, *ys(yr, ye), bot + q("slit_chf"), top), tag)
+        if sg < 0:
+            _full(s, _box(xa, xb, *ys(rest, ye), top, fl), tag + " rest")
         _full(s, _box(xa, xb, *ys(yc, yc + hf), fl, fl + hh), tag + " hook")
-        assert inside(s, V((xa + xb)/2, sg*(yr - 0.1), fl/2)), tag + " root"           # attached
+        assert inside(s, V((xa + xb)/2, sg*(yr - 0.1), (bot + top)/2)), tag + " root"           # attached
 
 
 def raked_catch(d, s, sg):
@@ -427,9 +328,15 @@ def tongue_checks(d, s, sg):
     assert inside(s, V(xc, sg*(ym - 0.05*ny), zm - 0.05*nz)), part + ": no material under the ramp"
     assert not inside(s, V(xc, sg*(ym + 0.05*ny), zm + 0.05*nz)), part + ": material above the ramp"
     # Engagement, strain and room for the wire.
-    # (The male roof is 0.05 higher, to end on a 0.2 layer: that much less engagement.)
-    assert hh - q("clr_z") >= (0.30 if sg > 0 else 0.35) - 1e-9
-    assert 1.5*fl*(hh + 0.1)/q("tongue_len")**2 <= 0.020
+    assert hh - q("clr_z") >= 0.30 - 1e-9
+    # The tongue bends only up to its rest (female): cantilever loaded at the catch, delta
+    # there = P/EI * integral of (L - y)^2 over the thin part.
+    L = q("tongue_len")
+    yr = q("lip_t") + q("house_l") + q("clr_axial") - L
+    thin = L if sg > 0 else q("rest_y") + bed_z(d, sg) - yr
+    strain = fl/2*(hh + 0.1)*L/((L**3 - (L - thin)**3)/3)
+    print("%s tongue root strain %.4f (thin over %.1f)" % (part, strain, thin))
+    assert strain <= 0.020
     assert hh <= (q("house_h") - q("wire_od"))/2 + 1e-9
 
 
@@ -473,6 +380,12 @@ def latch_release(m, sm):
     strain = 3*q("blade_t")*delta*L/shape_fn(a)
     print("release: root strain with the load at the pad %.4f" % strain)
     assert strain <= 0.020
+
+
+def window_z(f):
+    """(low, high) Z of the latch window from the primitive Params."""
+    q = lambda a: val(f, a)
+    return q("hook_z0") - q("clr_mate"), body_h(f) - q("hook_inset") + 2*q("clr_mate")
 
 
 def latch_features(m, f, sm, sf):
@@ -521,20 +434,18 @@ def latch_features(m, f, sm, sf):
                     0, h_body), "between the ridges")
     # Window: wall in front of it, behind it, above and below.
     x_wall = x_sock + q("sock_wall")
-    win_clr_z = q("clr_mate") + 0.25
-    wz0 = val(f, "hook_inset") - win_clr_z
-    wz1 = h_female - val(f, "hook_inset") + win_clr_z
+    wz0, wz1 = window_z(f)
     wy0, wy1 = q("win_front"), y_catch + q("clr_axial")
     _full(sf, _box(x_sock, x_wall, wy1, q("sock_depth"), wz0, wz1), "wall behind the window")
     _full(sf, _box(x_sock, x_wall, 0, wy0, wz0, wz1), "wall before the window")
     _full(sf, _box(x_sock, x_wall, wy0, wy1, 0, wz0), "wall under the window")
     _full(sf, _box(x_sock, x_wall, wy0, wy1, wz1, h_female), "wall over the window")
-    # The free play of the male in Z inside the socket: from its floor to its low roof. At
+    # The free play of the male in Z inside the socket: from its floor to its roof. At
     # both ends of it the hook keeps WIN_TOL above and below, for print tolerance.
     WIN_TOL = 0.2
     hook = sm.common(_box(x_out, tip, y_ramp, y_catch, 0, h_body))
     play = (-q("clr_mate"), h_female + q("clr_mate") - h_body)
-    assert play[1] >= 0.15 - 1e-9, ("male too tall for the socket", play)
+    assert play[1] >= 0.2 - 1e-9, ("male too tall for the socket", play)
     for dz, tol in ((play[0], -WIN_TOL), (play[1], WIN_TOL)):
         p = hook.copy(); p.translate(V(0, 0, dz + tol))
         v = p.common(sf).Volume
@@ -554,10 +465,8 @@ def stage4(m, f):
     assert f.getObject("L4_F_slits_pocket") is not None, "no female slit feature"
     _empty(sm, _box(half_body, x_blade_in, q("root_len") + q("root_fillet"), q("blade_end"),
                     0, h_body), "latch slot")
-    win_clr_z = q("clr_mate") + 0.25
     _empty(sf, _box(x_sock_pos, x_out_pos, q("win_front"), y_catch + q("clr_axial"),
-                    val(f, "hook_inset") - win_clr_z,
-                    body_h(f) - val(f, "hook_inset") + win_clr_z), "window")
+                    *window_z(f)), "window")
     for dy, held in ((0.1, False), (0.5, True)):    # the latch holds after the axial play
         p = sm.copy(); p.translate(V(0, dy, 0))
         v = p.common(sf).Volume
@@ -576,74 +485,9 @@ def stage4(m, f):
         tongue_checks(d, s, sg)
 
 
-def tab_boxes(d, sg):
-    """The expected break-off tabs, slit by slit (k = 0..N): tab_n equally spaced ones and
-    one more that ends tab_gap short of the tongue tip.
-    loose plates, tab_gap short of both slit faces in X, tab_t along Y, Z 0..tab_h. The two
-    outer slits have the side walls over them: there Z stops tab_gap inside on each face.
-    sg: +1 male, -1 female (Y -> -Y). Values from the primitive Params."""
-    q = lambda a: val(d, a)
-    N, pitch, n = int(round(q("N"))), q("pitch"), int(round(q("tab_n")))
-    w = pitch - q("tongue_w") - 2*q("tab_gap")
-    t, h, gap = q("tab_t"), q("tab_h"), q("tab_gap")
-    catch = q("lip_t") + q("house_l") + q("clr_axial")
-    root, end = catch - q("tongue_len"), catch + q("tongue_tail")
-    out = []
-    for k in range(N + 1):
-        xc = (k - N/2.0)*pitch
-        z0, z1 = (gap, h - gap) if k in (0, N) else (0.0, h)
-        ys = [root + j*(end - root)/(n + 1) for j in range(1, n + 1)] + [end - gap - t/2]
-        for yc in (sg*y for y in ys):
-            out.append(_box(xc - w/2, xc + w/2, yc - t/2, yc + t/2, z0, z1))
-    return out
-
-
-def tab_checks(d, s, sg):
-    """The tabs are loose plates in the body "Tabs": right size and place, tab_gap from the
-    part on both slit faces and touching nothing. The part itself has nothing in the slit."""
-    part = "male" if sg > 0 else "female"
-    q = lambda a: val(d, a)
-    n, gap, h = int(round(q("tab_n"))) + 1, q("tab_gap"), q("tab_h")       # n per slit
-    slit = q("pitch") - q("tongue_w")
-    assert gap >= 0.1 - 1e-9, "the gap is thinner than one 0.1 layer"
-    assert slit - 2*gap >= 0.2 - 1e-9, "the tab is thinner than two 0.1 layers"
-    plates = d.getObject("Tabs")
-    assert plates is not None, part + ": no Tabs body"
-    solids = plates.Shape.Solids
-    boxes = tab_boxes(d, sg)
-    assert len(solids) == len(boxes) == (int(round(q("N"))) + 1)*n, (
-        part, "tabs: %d, expected %d" % (len(solids), len(boxes)))
-    for i, b in enumerate(boxes):
-        k, j = divmod(i, n)
-        tag = "%s slit %d tab %d" % (part, k, j + 1)
-        c, bb = b.BoundBox.Center, b.BoundBox
-        hit = [t for t in solids if (t.BoundBox.Center - c).Length < 1e-3]
-        assert len(hit) == 1, tag + ": not there"
-        t = hit[0]
-        tb = t.BoundBox
-        assert t.isValid() and all(close(a, w) for a, w in zip(
-            (tb.XLength, tb.YLength, tb.ZLength), (bb.XLength, bb.YLength, bb.ZLength))), (
-            tag, "size", tb)
-        assert abs(t.Volume - b.Volume) < 1e-6, (tag, "not a full plate", t.Volume)
-        dist = t.distToShape(s)[0]
-        assert close(dist, gap), (tag, "distance to the part", dist)
-        # A slit face on both sides. At the tip the tongue starts above the nail step.
-        z_low = max(bb.ZMin, q("nail_h")) if j == n - 1 else bb.ZMin
-        for z in (z_low + 0.05, bb.ZMax - 0.05):
-            for sx in (-1, 1):
-                assert inside(s, V(c.x + sx*(slit/2 + 0.01), c.y, z)), (tag, "open side", sx, z)
-        _empty(s, _box(c.x - slit/2, c.x + slit/2, bb.YMin, bb.YMax, 0, h), tag + ": slit")
-    assert plates.Shape.common(s).Volume < 1e-9, part + ": a tab overlaps the part"
-    ys = [round(sg*b.BoundBox.Center.y, 3) for b in boxes[:n]]
-    b0, b1 = boxes[0].BoundBox, boxes[n].BoundBox       # an outer and an inner slit
-    print(part, "%d loose tabs, X %.2f x Y %.2f x Z %.2f (outer slits Z %.2f), gap %.2f, "
-          "centers |Y| %s" % (len(solids), b1.XLength, b1.YLength, b1.ZLength, b0.ZLength,
-                              gap, ys))
-
-
 def tie_checks(d, s, sg):
     """Cable-tie notches, top and bottom of each relief wall: depth tie_d, tie_w long.
-    The female -X wall reaches x_out_neg; its +X wall stands on Z 0 (no skirt)."""
+    The female -X wall reaches x_out_neg."""
     q = lambda a: val(d, a)
     part = "male" if sg > 0 else "female"
     half_cav = (q("N")*q("pitch") + q("clr_x"))/2
@@ -655,14 +499,14 @@ def tie_checks(d, s, sg):
     rear = bl + (q("relief_len_m") if sg > 0 else q("relief_len"))
     assert y1 < rear - 0.3, ("tie notch reaches the rear end", y1, rear)
     ya, yb = (y0, y1) if sg > 0 else (-y1, -y0)
-    if sg > 0:                                  # walls: (x0, x1, bottom Z)
-        walls = ((-half_body, -half_cav, 0.0), (half_cav, half_body - q("wall_step"), 0.0))
+    zb = bed_z(d, sg)
+    if sg > 0:
+        walls = ((-half_body, -half_cav), (half_cav, half_body - q("wall_step")))
         assert y0 > q("guard_y0") + q("guard_t"), "male tie notch cuts the guard"
     else:
         x_neg = -(half_body + q("clr_mate") + q("sock_wall"))
-        walls = ((x_neg, -half_cav, -q("clr_mate") - q("sock_floor")),
-                 (half_cav, half_body, 0.0))
-    for x0, x1, zb in walls:
+        walls = ((x_neg, -half_cav), (half_cav, half_body))
+    for x0, x1 in walls:
         tag = "%s tie notch at X %.2f" % (part, x0)
         _empty(s, _box(x0, x1, ya, yb, zb, zb + td), tag + " bottom")
         _empty(s, _box(x0, x1, ya, yb, h_body - td, h_body), tag + " top")
@@ -676,7 +520,7 @@ def tie_checks(d, s, sg):
 
 def mark_checks(d, s):
     """Pin-1 mark of the female, on the socket roof, on the pin-1 (-X) side: equilateral
-    triangle, side mark_size, height mark_h, base at Y mark_yf (points to the socket
+    triangle, side mark_size, height mark_h, base at Y mark_y (points to the socket
     mouth)."""
     q = lambda a: val(d, a)
     part = "female"
@@ -684,8 +528,8 @@ def mark_checks(d, s):
     h_body = q("floor_t") + q("house_h") + q("clr_z") + q("wall_roof")
     a, h = q("mark_size"), q("mark_h")
     L = a*math.sqrt(3)/2
-    xc = -(half_body + q("clr_mate") + q("sock_wall")) + q("mark_insf")
-    y0, z0 = q("mark_yf"), h_body + q("key_h") + q("clr_mate") + q("key_cap")
+    xc = -(half_body + q("clr_mate") + q("sock_wall")) + q("mark_ins")
+    y0, z0 = q("mark_y"), sock_top(d)
     apex, base = y0 + L, y0
     assert xc + a/2 < 0, "mark is not on the pin-1 side"
     v = s.common(_box(xc - a/2, xc + a/2, y0, y0 + L, z0, z0 + h)).Volume
@@ -709,8 +553,8 @@ def whole_bbox(m, f, sm, sf):
     bbox_is(sm, -half_body, x_blade_out + q("pad_out") + q("ridge_h"),
             0, q("body_len") + q("relief_len_m"), 0, body_h(m))
     bbox_is(sf, -(half_body + side), x_blade_out + side,
-            -(q("body_len") + q("relief_len")), q("sock_depth"), -q("clr_mate") - q("sock_floor"),
-            body_h(f) + val(f, "key_h") + q("clr_mate") + val(f, "key_cap") + val(f, "mark_h"))
+            -(q("body_len") + q("relief_len")), q("sock_depth"), bed_z(f, -1),
+            sock_top(f) + val(f, "mark_h"))
     for part, s in (("male", sm), ("female", sf)):
         b = s.BoundBox
         print("%s size X %.2f Y %.2f Z %.2f, volume %.1f mm3"
@@ -728,16 +572,17 @@ def layer_faces(s, z):
 
 
 def unsupported(s, bridges=()):
-    """Overhangs of s printed on Z 0 without supports: [(layer bottom Z, reach, box)] of the
+    """Overhangs of s printed on its lowest face without supports: [(layer bottom Z, reach, box)] of the
     regions that go more than one layer height (45 degrees) past the layer below; sqrt(2)
     more is allowed, the diagonal where two 45 degree chamfers meet at a corner. Each layer
     is cut at its middle, as a slicer does. bridges: boxes (shapes) where the material spans
     between two sides, left out."""
     out = []
-    n = int(round(s.BoundBox.ZMax/LAYER))
-    prev = layer_faces(s, LAYER/2)
+    bed = s.BoundBox.ZMin
+    n = int(round((s.BoundBox.ZMax - bed)/LAYER))
+    prev = layer_faces(s, bed + LAYER/2)
     for i in range(1, n):
-        cur = layer_faces(s, (i + 0.5)*LAYER)
+        cur = layer_faces(s, bed + (i + 0.5)*LAYER)
         new = cur.cut(prev)
         for b in bridges:
             new = new.cut(b)
@@ -749,34 +594,49 @@ def unsupported(s, bridges=()):
             reach = max(Part.Vertex(p).distToShape(low)[0] for p in pts)
             if reach > LAYER*math.sqrt(2) + 1e-3:
                 bb = face.BoundBox
-                out.append((round(i*LAYER, 2), round(reach, 3),
+                out.append((round(bed + i*LAYER, 2), round(reach, 3),
                             [round(v, 2) for v in (bb.XMin, bb.XMax, bb.YMin, bb.YMax)]))
         prev = cur
     return out
 
 
-def bed_print_check(m, sm):
-    """The male prints on Z 0 in 0.2 layers without supports: every horizontal face is on
-    a layer, only the three bridges span air, the slits stay open on the first layer."""
-    q = lambda a: val(m, a)
+def bed_print_check(d, s, sg):
+    """The part prints on its lowest face in 0.2 layers without supports: every horizontal
+    face is on a layer, only the bridges span air, the slits stay open on the first layer.
+    sg: +1 male, -1 female."""
+    q = lambda a: val(d, a)
+    part, bed = ("male" if sg > 0 else "female"), bed_z(d, sg)
+    ys = lambda a, b: (min(sg*a, sg*b), max(sg*a, sg*b))   # Y range at the part side
     half_cav = (q("N")*q("pitch") + q("clr_x"))/2
     half_body = half_cav + q("wall_side")
-    for face in sm.Faces:
+    for face in s.Faces:
         b = face.BoundBox
         if b.ZLength < 1e-6:
-            assert close(b.ZMin/LAYER, round(b.ZMin/LAYER)), ("face off the layers", b.ZMin)
+            k = (b.ZMin - bed)/LAYER
+            assert close(k, round(k)), (part, "face off the layers", b.ZMin)
     z_roof = q("floor_t") + q("house_h") + q("clr_z")
-    y0 = q("body_len") + 3.2
+    y0 = q("body_len") + (3.2 if sg > 0 else 0.6)
+    cm = q("clr_mate")
+    x_out = half_body + q("blade_gap") + q("blade_t")
+    x_neg, zt = -(half_body + cm + q("sock_wall")), bed + q("tie_d")
     bridges = [
-        _box(-half_cav, half_cav, q("lip_t"), q("body_len"), z_roof, z_roof + LAYER),
-        _box(-half_cav, half_cav, 0, q("lip_t"), z_roof - q("lip_in"), z_roof - q("lip_in") + LAYER),
-        _box(-half_body, half_body, y0, y0 + q("tie_w"), q("tie_d"), q("tie_d") + LAYER),
+        _box(-half_cav, half_cav, *ys(q("lip_t"), q("body_len")), z_roof, z_roof + LAYER),
+        _box(-half_cav, half_cav, *ys(0, q("lip_t")), z_roof - q("lip_in"), z_roof - q("lip_in") + LAYER),
+        _box(-half_body if sg > 0 else x_neg, half_body, *ys(y0, y0 + q("tie_w")), zt, zt + LAYER),
     ]
-    assert len(unsupported(sm)) >= 3, "unsupported() misses the bridges"
-    bad = unsupported(sm, bridges)
-    assert not bad, ("overhang without support", bad)
+    if sg < 0:                                  # socket roof and latch window
+        z_top, z_win = body_h(d) + cm, window_z(d)[1]
+        y_win = q("root_len") + q("hook_dist") + q("clr_axial")
+        bridges += [
+            _box(-(half_body + cm), x_out + cm, 0, q("sock_depth"), z_top, z_top + LAYER),
+            _box(x_out + cm, x_out + cm + q("sock_wall"), q("win_front"), y_win, z_win, z_win + LAYER),
+        ]
+    raw = unsupported(s)
+    assert len(raw) >= len(bridges), (part, "unsupported() misses the bridges", raw)
+    bad = unsupported(s, bridges)
+    assert not bad, (part, "overhang without support", bad)
     # Slits: at least 0.8 everywhere, 1.0 or more in the middle of the first layer.
-    slits, tongues = tongue_layout(m, +1)
+    slits, tongues = tongue_layout(d)
     yc = q("lip_t") + q("house_l") + q("clr_axial")
     yr, ye = yc - q("tongue_len"), yc + q("tongue_tail")
     c, z = q("slit_chf"), LAYER/2
@@ -785,26 +645,27 @@ def bed_print_check(m, sm):
         lo = xa - (c - z if k else 0)
         hi = xb + (c - z if k < len(slits) - 1 else 0)
         assert hi - lo >= 1.0, ("first layer slit", k, hi - lo)
-        _empty(sm, _box(lo, hi, yr, ye, 0, z), "first layer of slit %d" % k)
+        _empty(s, _box(lo, hi, *ys(yr, ye), bed, bed + z), "%s first layer of slit %d" % (part, k))
     first = [xb - xa - 2*(c - z) for xa, xb in tongues]
     assert min(first) >= 0.8, ("tongue base too thin on the bed", first)
-    print("male bed print: slits %.2f (first layer %.2f inner, %.2f outer), tongue widths %s, "
-          "on the bed %s" % (slits[1][1] - slits[1][0], slits[1][1] - slits[1][0] + 2*(c - z),
+    print("%s bed print: slits %.2f (first layer %.2f inner, %.2f outer), tongue widths %s, "
+          "on the bed %s" % (part, slits[1][1] - slits[1][0], slits[1][1] - slits[1][0] + 2*(c - z),
                              slits[0][1] - slits[0][0] + c - z,
                              [round(b - a, 2) for a, b in tongues], [round(v, 2) for v in first]))
-    # Outer edges that enter the socket.
+    if sg < 0:
+        return
+    # Outer edges of the male that enter the socket.
     e, bc = 0.02, q("bed_chf")
-    x_out = half_body + q("blade_gap") + q("blade_t")
     for x, sx in ((-half_body, 1), (x_out, -1)):
-        assert not inside(sm, V(x + sx*(bc/2 - e), 5.0, bc/2 - e)), ("no bed chamfer at X", x)
-        assert inside(sm, V(x + sx*(bc/2 + e), 5.0, bc/2 + e)), ("bed chamfer too big at X", x)
-    assert not inside(sm, V(0, bc/2 - e, bc/2 - e)), "no bed chamfer at the front"
-    assert inside(sm, V(0, bc/2 + e, bc/2 + e)), "bed chamfer too big at the front"
+        assert not inside(s, V(x + sx*(bc/2 - e), 5.0, bc/2 - e)), ("no bed chamfer at X", x)
+        assert inside(s, V(x + sx*(bc/2 + e), 5.0, bc/2 + e)), ("bed chamfer too big at X", x)
+    assert not inside(s, V(0, bc/2 - e, bc/2 - e)), "no bed chamfer at the front"
+    assert inside(s, V(0, bc/2 + e, bc/2 + e)), "bed chamfer too big at the front"
 
 
 def detail_checks(m, f):
-    """The stage-5 assertions: tie notches, female tabs and pin-1 mark, printability of the
-    male, whole bbox and mated common."""
+    """The stage-5 assertions: tie notches, female pin-1 mark, printability of both parts,
+    whole bbox and mated common."""
     sm, sf = shape(m), shape(f)
     for d in (m, f):
         sks = [o for o in d.Objects
@@ -815,10 +676,8 @@ def detail_checks(m, f):
     for d, s, sg in ((m, sm, 1), (f, sf, -1)):
         assert s.isValid() and len(s.Solids) == 1, "%s: not one valid solid" % d.Name
         tie_checks(d, s, sg)
-    tab_checks(f, sf, -1)
+        bed_print_check(d, s, sg)
     mark_checks(f, sf)
-    assert m.getObject("Tabs") is None, "the male has no tabs"
-    bed_print_check(m, sm)
     whole_bbox(m, f, sm, sf)
     assert sm.common(sf).Volume < 1e-6, ("mated interference", sm.common(sf).Volume)
 
