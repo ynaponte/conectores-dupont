@@ -1,5 +1,7 @@
 # DuPont Housing Version 2 Implementation Plan
 
+> **Names swapped on 2026-12-28.** This document predates the swap: its "female" is now the male (plug, with the latch) and its "male" is now the female (socket).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 ## Resumo para aprovação (PT)

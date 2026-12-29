@@ -6,9 +6,9 @@ import tempfile
 import FreeCAD as App
 import Part
 
-from . import checks, female, male
+from . import checks, male, female
 from .lib import SHEET, new_doc, params_sheet, shape
-from .params import FEMALE, FEMALE_EXTRA, MALE_ONLY
+from .params import MALE, MALE_EXTRA, FEMALE_ONLY
 
 CAD_DIR = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 STL_DIR = os.path.normpath(os.path.join(CAD_DIR, "..", "stl"))
@@ -17,17 +17,17 @@ LINEAR_DEFLECTION = 0.01
 
 def _make(part, builder, stage, n, overrides, suffix):
     doc = new_doc("dupont_%dv_%s%s" % (n, part, suffix))
-    fem = part == "female"
-    ov = dict(FEMALE if fem else {})
+    plug = part == "male"
+    ov = dict(MALE if plug else {})
     ov.update(overrides or {})
     ov["N"] = n
-    params_sheet(doc, ov, FEMALE_EXTRA if fem else None, MALE_ONLY if fem else ())
+    params_sheet(doc, ov, MALE_EXTRA if plug else None, FEMALE_ONLY if plug else ())
     builder.build(doc, stage)
     doc.recompute()
     return doc
 
 
-def main(stage, n=4, overrides=None, save=("female",), suffix="_tmp"):
+def main(stage, n=4, overrides=None, save=("male",), suffix="_tmp"):
     """Build both parts, check them together and save cad/dupont_{n}v_{part}.FCStd for the
     parts in save.
 
@@ -36,26 +36,26 @@ def main(stage, n=4, overrides=None, save=("female",), suffix="_tmp"):
     stay open. Nested check runs pass their own suffix ("_chk") so they do not close the
     documents of the run that calls them.
     """
-    assert set(save) <= {"female", "male"}, save
+    assert set(save) <= {"male", "female"}, save
     assert suffix, "an unsaved part must not take the name of the real document"
-    f, m = (_make(part, builder, stage, n, overrides, "" if part in save else suffix)
-            for part, builder in (("female", female), ("male", male)))
+    m, f = (_make(part, builder, stage, n, overrides, "" if part in save else suffix)
+            for part, builder in (("male", male), ("female", female)))
     for k in range(1, stage + 1):
-        checks.STAGES[k](f, m)
-    for doc, part in ((f, "female"), (m, "male")):
+        checks.STAGES[k](m, f)
+    for doc, part in ((m, "male"), (f, "female")):
         if part in save:
             _save(doc)
     print("STAGE %d N=%d PASS" % (stage, n))
-    return f, m
+    return m, f
 
 
-# The stage-5 features of each part. The last one must be the Body tip. The male also has a
+# The stage-5 features of each part. The last one must be the Body tip. The female also has a
 # Tabs body, whose tip is the second one.
 STAGE5 = {
-    "female": ("D5_F_tie_pocket", "D5_F_slit_chf_pocket", "D5_F_tip_chf_pocket",
-               "D5_F_side_chf_pocket", "D5_F_front_chf_pocket"),
-    "male": ("D5_M_tabs_pad", "D5_M_tabs_edge_pad", "D5_M_tie_pocket", "D5_M_tie_pos_pocket",
-             "D5_M_mark_pad"),
+    "male": ("D5_M_tie_pocket", "D5_M_slit_chf_pocket", "D5_M_tip_chf_pocket",
+             "D5_M_side_chf_pocket", "D5_M_front_chf_pocket"),
+    "female": ("D5_F_tabs_pad", "D5_F_tabs_edge_pad", "D5_F_tie_pocket", "D5_F_tie_pos_pocket",
+             "D5_F_mark_pad"),
 }
 
 
@@ -69,10 +69,10 @@ def _check_stage5(doc, part, what):
         assert o is not None and not getattr(o, "Suppressed", False), (
             "%s: not a stage-5 part, no feature %s" % (what, name))
     tips = [("Body", STAGE5[part][-1])]
-    if part == "male":
+    if part == "female":
         tips.append(("Tabs", STAGE5[part][1]))
     else:
-        assert doc.getObject("Tabs") is None, "%s: the female has no tabs" % what
+        assert doc.getObject("Tabs") is None, "%s: the male has no tabs" % what
     for body, last in tips:
         o = doc.getObject(body)
         tip = o and o.Tip
@@ -128,7 +128,7 @@ def _saved_shape(name, part, tmp):
         shp = shape(doc).copy()
         assert shp.isValid() and len(shp.Solids) == 1, "%s: body not one valid solid" % name
         tabs = []
-        if part == "male":
+        if part == "female":
             tabs = [t.copy() for t in doc.getObject("Tabs").Shape.Solids]
             assert tabs and all(t.isValid() for t in tabs), "%s: no valid tabs" % name
             assert all(t.distToShape(shp)[0] > 0.05 for t in tabs), "%s: a tab touches" % name
@@ -169,9 +169,9 @@ def _write_stl(name, solids, path):
              mesh.Volume))
 
 
-def export(n=4, parts=("female",)):
+def export(n=4, parts=("male",)):
     """Write stl/dupont_{n}v_{part}.stl from the saved stage-5 files, in the model
-    orientation and position. The female is ready to print: its bed face is at Z 0. The male
+    orientation and position. The male is ready to print: its bed face is at Z 0. The female
     comes with its loose tabs, and turning it onto its -X face is a slicer step.
 
     The meshes are written and checked in a temporary folder first: the files in stl/ are

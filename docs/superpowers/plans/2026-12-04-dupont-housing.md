@@ -1,5 +1,7 @@
 # DuPont Multi-Way Housing Implementation Plan
 
+> **Names swapped on 2026-12-28.** This document predates the swap: its "female" is now the male (plug, with the latch) and its "male" is now the female (socket).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Make four printable housings (female and male, 4-way and 5-way) with reversible compliant latches.
