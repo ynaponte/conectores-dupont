@@ -47,10 +47,9 @@ def new_doc(name):
     return doc
 
 
-def params_sheet(doc, overrides=None, extra=None, skip=()):
-    """Create the Params spreadsheet (context sheet name) from PARAMS, extra and DERIVED,
-    without the names in skip."""
-    values = {k: v for k, v in PARAMS.items() if k not in skip}
+def params_sheet(doc, overrides=None, extra=None):
+    """Create the Params spreadsheet (context sheet name) from PARAMS, extra and DERIVED."""
+    values = dict(PARAMS)
     values.update(extra or {})
     for k, v in (overrides or {}).items():
         assert k in values, "unknown parameter: %s" % k
@@ -64,8 +63,6 @@ def params_sheet(doc, overrides=None, extra=None, skip=()):
         sh.setAlias("B%d" % row, alias(k))
         row += 1
     for k, formula in DERIVED:
-        if k in skip:
-            continue
         sh.set("A%d" % row, k)
         sh.set("B%d" % row, "=" + formula)
         sh.setAlias("B%d" % row, alias(k))
