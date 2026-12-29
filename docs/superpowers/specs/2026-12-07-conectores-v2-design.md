@@ -1,6 +1,8 @@
 # Conectores DuPont, versão 2 — projeto
 
-Data: 2026-12-07. Estado: modelado; falta o teste de impressão. Plano: `docs/superpowers/plans/2026-12-07-conectores-v2.md`
+Data: 2026-12-07; fêmea revista em 2026-12-28 (seção "Revisão da fêmea", que vale sobre o
+resto do documento no que toca à fêmea). Estado: a fêmea revista espera o teste de impressão;
+o macho não imprime e será refeito em outra tarefa. Plano: `docs/superpowers/plans/2026-12-07-conectores-v2.md`
 (medidas completas na seção "Geometry").
 
 ## Intenção
@@ -15,6 +17,29 @@ protótipo vestível, travas críticas) e muda a geometria para imprimir bem.
 |---|---|---|
 | Trava no topo, sem as abas | muda pouco; ainda precisa de suporte sob o braço | não escolhida |
 | **Trava lateral (lâmina)** | projeto novo desde os sketches; fácil de imprimir | **escolhida pelo usuário** |
+
+## Revisão da fêmea (2026-12-28)
+
+O teste de impressão mostrou as linguetas fundidas entre si e com as paredes, e as pontas
+delas sem apoio. Decisões do usuário: imprimir a fêmea sobre a face da vista Base (Z 0), em
+camadas de 0,2 mm, **sem nenhum suporte**; topo plano; sem tabs. O macho não mudou.
+
+- **Topo:** saíram o degrau de polarização e a marca do pino 1. Contra a inversão fica só a
+  trava: a fêmea invertida ainda entra no bocal atual, mas deslocada 2,6 a 3 mm de lado e sem
+  travar; o usuário considera isso suficiente, porque os pinos não encaixam.
+- **Fendas das linguetas:** 0,8 mm (eram 0,5). As externas terminam na parede da cavidade, sem
+  ressalto sobre elas. Linguetas de 1,74 mm no centro e 1,44 mm nas pontas (eram 2,04).
+- **Compensação da primeira camada, no CAD:** chanfro de 0,4 mm × 45° (duas camadas) nas bordas
+  das linguetas (`slit_chf`) e nas bordas externas que entram no bocal (`bed_chf`).
+- **Ponta das linguetas:** reta até a mesa, sem o degrau de unha. Soltar o jumper por trás.
+- **Gancho da trava:** começa em Z 0,6 (`hook_z0`) e abre a 45° por baixo; encaixe total de
+  Z 1,5 a 4,2 (2,7 mm).
+- **Alturas em múltiplos de 0,2 mm:** cavidade 2,8, corpo 5,0, lábio 0,4. Folga vertical total
+  no bocal 0,35 (era 0,40); retenção mínima do jumper na lingueta 0,30 (era 0,35).
+- Só três lugares atravessam o vazio, como pontes: o teto da cavidade e o lábio (10,4 mm) e os
+  entalhes de baixo da abraçadeira (2,6 mm). `checks.bed_print_check` fatia a peça a cada
+  0,2 mm e recusa qualquer outro balanço além de 45°.
+- Os valores próprios da fêmea estão em `FEMALE` e `FEMALE_EXTRA` (`params.py`).
 
 ## Decisões do usuário
 
@@ -49,25 +74,35 @@ protótipo vestível, travas críticas) e muda a geometria para imprimir bem.
 
 ## Falha mesmo "funcionando"
 
-- Fêmea encaixa invertida, inclusive deslocada para o lado (troca VCC e GND).
+- Fêmea trava invertida (troca VCC e GND).
 - Tab que gruda e não sai, ou lingueta que não flete depois de tirá-la.
 
 ## Medidas finais (medidas no modelo, `clr_x` 0,20)
 
 | Peça | X (largura) | Y (comprimento) | Z (altura) | Volume |
 |---|---|---|---|---|
-| Fêmea | 19,36 | 23,60 | 6,15 | 879,4 mm³ |
+| Fêmea | 19,36 | 23,60 | 5,00 | 781,6 mm³ |
 | Macho | 18,36 | 35,00 | 8,95 | 1798,5 mm³ |
 | Acopladas | 20,76 | 44,60 | 8,95 | |
 
-- Trava: sobreposição do gancho 0,70; folga axial 0,20; janela Y 9,0 a 11,7, Z 0,35 a 4,60.
-- Tabs: 25 por peça, 1,0 (Y) × 1,0 (Z) × 0,3 (X, a altura na impressão), 0,1 mm das duas
+- Trava: sobreposição do gancho 0,70; folga axial 0,20; janela do macho Y 9,0 a 11,7, Z 0,35 a 4,60.
+- Tabs (só no macho): 25, 1,0 (Y) × 1,0 (Z) × 0,3 (X, a altura na impressão), 0,1 mm das duas
   faces da fenda de 0,5; nas fendas das pontas, 0,8 em Z. Centradas a 7,3, 9,6, 11,9, 14,2 e
   15,9 mm da face de acoplamento (a da ponta termina 0,1 mm antes do fim da lingueta). Volumes da tabela: só a peça, sem as tabs.
-- Arquivos: `stl/dupont_4v_female.stl` e `stl/dupont_4v_male.stl`, na orientação do modelo,
-  cada um com a peça e as 25 tabs soltas (26 sólidos).
+- Arquivos: `stl/dupont_4v_female.stl`, só a peça, com a face de impressão em Z 0;
+  `stl/dupont_4v_male.stl`, na orientação do modelo, com a peça e as 25 tabs (26 sólidos).
 
-## Impressão
+## Impressão da fêmea
+
+PLA, bico 0,4 mm, camada 0,2 mm (a primeira também).
+
+1. Importar o STL sem girar: a face Base já está em Z 0. Sem suportes.
+2. Compensação de pé de elefante no Orca: manter 0,1. Ela soma com os chanfros do CAD: 0,4 mm
+   por lado na primeira camada (eram 0,1). Com mais que isso, a base das linguetas das pontas
+   (0,84 mm no CAD) fica fina demais para aderir.
+3. Ajustar a ponte para o teto da cavidade (vão de 10,4 mm).
+
+## Impressão do macho (versão atual, a refazer)
 
 PLA, bico 0,4 mm, camada 0,1 mm.
 
@@ -88,19 +123,20 @@ No console Python do FreeCAD, trocando `<repositório>` pela pasta do projeto:
 import sys
 sys.path.insert(0, r"<repositório>/cad/scripts")
 from dupont import run
-run.main(stage=5, n=4, overrides={"clr_x": 0.25})
-run.export()
+run.main(stage=5, n=4, overrides={"clr_x": 0.25})   # só a fêmea; macho: save=("male",)
+run.export()                                        # só a fêmea; macho: parts=("male",)
 ```
 
 - Leva cerca de 5 minutos, com o FreeCAD sem responder: `run.main` refaz as duas peças e roda
   todas as verificações.
-- Grava os arquivos reais (`cad/dupont_4v_*.FCStd` e, no `export`, `stl/`) com o valor
-  trocado. Uma execução sem `overrides` volta a 0,20.
+- Grava os arquivos reais da fêmea (`cad/dupont_4v_female.FCStd` e, no `export`, `stl/`) com
+  o valor trocado; o macho é montado só para conferir o encaixe, em um documento `_tmp`. Uma execução sem `overrides` volta a 0,20.
 - `run.export()` só exporta peças completas (estágio 5), salvas e recalculadas; se recusar,
   salvar ou fechar o documento. Os STL antigos só são trocados quando as duas malhas passam.
 - Verificações passaram com `clr_x` 0,15, 0,20 e 0,35.
 
 ## Só a impressão confirma
 
-Se as tabs soltas imprimem no lugar sem serem arrastadas pelo bico, se sustentam as
+Fêmea: se as fendas de 0,8 mm ficam abertas e as linguetas flexionam; se as pontes do teto não
+descem sobre os jumpers. Macho: se as tabs soltas imprimem no lugar sem serem arrastadas pelo bico, se sustentam as
 linguetas e saem com facilidade; força e vida das travas; retenção dos jumpers.

@@ -8,6 +8,7 @@ import Part
 
 from . import checks, female, male
 from .lib import SHEET, new_doc, params_sheet, shape
+from .params import FEMALE, FEMALE_EXTRA, MALE_ONLY
 
 CAD_DIR = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 STL_DIR = os.path.normpath(os.path.join(CAD_DIR, "..", "stl"))
@@ -16,40 +17,43 @@ LINEAR_DEFLECTION = 0.01
 
 def _make(part, builder, stage, n, overrides, suffix):
     doc = new_doc("dupont_%dv_%s%s" % (n, part, suffix))
-    ov = dict(overrides or {})
+    fem = part == "female"
+    ov = dict(FEMALE if fem else {})
+    ov.update(overrides or {})
     ov["N"] = n
-    params_sheet(doc, ov)
+    params_sheet(doc, ov, FEMALE_EXTRA if fem else None, MALE_ONLY if fem else ())
     builder.build(doc, stage)
     doc.recompute()
     return doc
 
 
-def main(stage, n=4, overrides=None, save=True, suffix=None):
-    """Build, check and (save=True) save cad/dupont_{n}v_{female|male}.FCStd.
+def main(stage, n=4, overrides=None, save=("female",), suffix="_tmp"):
+    """Build both parts, check them together and save cad/dupont_{n}v_{part}.FCStd for the
+    parts in save.
 
-    Document names: with save=True always the real names (an override such as the measured
-    clr_x goes into the real files). With save=False and overrides the suffix "_tmp" keeps
-    the main documents open. Nested check runs pass their own suffix ("_chk") so they do
-    not close the documents of the run that calls them.
+    Document names: a saved part uses its real name (an override such as the measured clr_x
+    goes into the real file). The other parts get the suffix, so that the user's documents
+    stay open. Nested check runs pass their own suffix ("_chk") so they do not close the
+    documents of the run that calls them.
     """
-    if suffix is None:
-        suffix = "_tmp" if (overrides and not save) else ""
-    assert not (save and suffix), "saved documents use the real names, not %r" % suffix
-    f = _make("female", female, stage, n, overrides, suffix)
-    m = _make("male", male, stage, n, overrides, suffix)
+    assert set(save) <= {"female", "male"}, save
+    assert suffix, "an unsaved part must not take the name of the real document"
+    f, m = (_make(part, builder, stage, n, overrides, "" if part in save else suffix)
+            for part, builder in (("female", female), ("male", male)))
     for k in range(1, stage + 1):
         checks.STAGES[k](f, m)
-    if save:
-        for doc in (f, m):
+    for doc, part in ((f, "female"), (m, "male")):
+        if part in save:
             _save(doc)
     print("STAGE %d N=%d PASS" % (stage, n))
     return f, m
 
 
-# The stage-5 features of each part. The last one must be the Body tip, the second one the
-# tip of the Tabs body.
+# The stage-5 features of each part. The last one must be the Body tip. The male also has a
+# Tabs body, whose tip is the second one.
 STAGE5 = {
-    "female": ("D5_F_tabs_pad", "D5_F_tabs_edge_pad", "D5_F_tie_pocket", "D5_F_mark_pad"),
+    "female": ("D5_F_tie_pocket", "D5_F_slit_chf_pocket", "D5_F_tip_chf_pocket",
+               "D5_F_side_chf_pocket", "D5_F_front_chf_pocket"),
     "male": ("D5_M_tabs_pad", "D5_M_tabs_edge_pad", "D5_M_tie_pocket", "D5_M_tie_pos_pocket",
              "D5_M_mark_pad"),
 }
@@ -64,7 +68,12 @@ def _check_stage5(doc, part, what):
         o = doc.getObject(name)
         assert o is not None and not getattr(o, "Suppressed", False), (
             "%s: not a stage-5 part, no feature %s" % (what, name))
-    for body, last in (("Body", STAGE5[part][-1]), ("Tabs", STAGE5[part][1])):
+    tips = [("Body", STAGE5[part][-1])]
+    if part == "male":
+        tips.append(("Tabs", STAGE5[part][1]))
+    else:
+        assert doc.getObject("Tabs") is None, "%s: the female has no tabs" % what
+    for body, last in tips:
         o = doc.getObject(body)
         tip = o and o.Tip
         assert tip is not None and tip.Name == last, (
@@ -73,7 +82,7 @@ def _check_stage5(doc, part, what):
 
 def _signature(doc):
     """(texts, numbers) that two loads of the same part share: the Params cells and the
-    size, place and topology of the body and of the tabs."""
+    size, place and topology of the body and of the tabs (if any)."""
     sh, shp = doc.getObject(SHEET), shape(doc)
     cells = sorted(c for c in sh.getUsedCells() if c.startswith("B"))
     texts = [(c, sh.getContents(c)) for c in cells]
@@ -82,10 +91,11 @@ def _signature(doc):
     numbers += [shp.Volume, shp.Area, com.x, com.y, com.z,
                 b.XMin, b.XMax, b.YMin, b.YMax, b.ZMin, b.ZMax,
                 len(shp.Faces), len(shp.Edges), len(shp.Vertexes)]
-    tabs = doc.getObject("Tabs").Shape
-    t = tabs.BoundBox
-    numbers += [tabs.Volume, tabs.Area, len(tabs.Solids),
-                t.XMin, t.XMax, t.YMin, t.YMax, t.ZMin, t.ZMax]
+    if doc.getObject("Tabs") is not None:
+        tabs = doc.getObject("Tabs").Shape
+        t = tabs.BoundBox
+        numbers += [tabs.Volume, tabs.Area, len(tabs.Solids),
+                    t.XMin, t.XMax, t.YMin, t.YMax, t.ZMin, t.ZMax]
     return texts, numbers
 
 
@@ -117,9 +127,11 @@ def _saved_shape(name, part, tmp):
         _check_stage5(doc, part, name + " (saved file)")
         shp = shape(doc).copy()
         assert shp.isValid() and len(shp.Solids) == 1, "%s: body not one valid solid" % name
-        tabs = [t.copy() for t in doc.getObject("Tabs").Shape.Solids]
-        assert tabs and all(t.isValid() for t in tabs), "%s: no valid tabs" % name
-        assert all(t.distToShape(shp)[0] > 0.05 for t in tabs), "%s: a tab touches" % name
+        tabs = []
+        if part == "male":
+            tabs = [t.copy() for t in doc.getObject("Tabs").Shape.Solids]
+            assert tabs and all(t.isValid() for t in tabs), "%s: no valid tabs" % name
+            assert all(t.distToShape(shp)[0] > 0.05 for t in tabs), "%s: a tab touches" % name
         if opened is not None:
             assert _same(_signature(opened), _signature(doc)), (
                 "%s: the open document differs from the saved file, save or close it" % name)
@@ -157,18 +169,18 @@ def _write_stl(name, solids, path):
              mesh.Volume))
 
 
-def export(n=4):
-    """Write stl/dupont_{n}v_{female|male}.stl (the part and its loose tabs) from the saved
-    stage-5 files, in the model orientation and position (turning the part onto its -X face
-    is a slicer step).
+def export(n=4, parts=("female",)):
+    """Write stl/dupont_{n}v_{part}.stl from the saved stage-5 files, in the model
+    orientation and position. The female is ready to print: its bed face is at Z 0. The male
+    comes with its loose tabs, and turning it onto its -X face is a slicer step.
 
-    Both meshes are written and checked in a temporary folder first: the files in stl/ are
-    replaced only when both parts pass."""
+    The meshes are written and checked in a temporary folder first: the files in stl/ are
+    replaced only when all the parts pass."""
     os.makedirs(STL_DIR, exist_ok=True)
     tmp = tempfile.mkdtemp(prefix="export_", dir=STL_DIR)
     try:
         ready = []
-        for part in ("female", "male"):
+        for part in parts:
             name = "dupont_%dv_%s" % (n, part)
             new = os.path.join(tmp, name + ".stl")
             _write_stl(name, _saved_shape(name, part, tmp), new)

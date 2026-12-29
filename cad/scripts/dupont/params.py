@@ -35,6 +35,26 @@ PARAMS = {
     "mark_yf": 15.0, "mark_ym": 1.0, "mark_insf": 1.18, "mark_insm": 1.98,
 }
 
+# Values of the female sheet only. The female prints on its Z 0 face, 0.2 mm layers, no
+# supports: its Z levels are multiples of 0.2.
+FEMALE = {
+    "clr_z": 0.30, "lip_in": 0.40,
+    "tongue_w": 1.74,     # slits of pitch - tongue_w = 0.8
+}
+# Parameters that exist on the female only.
+FEMALE_EXTRA = {
+    "hook_z0": 0.6,       # the latch hook starts here and grows outward at 45 degrees
+    # Compensation of the squashed first layer (elephant foot), two 0.2 layers high.
+    "slit_chf": 0.4,      # 45 degree chamfer of the tongue edges on the bed
+    "bed_chf": 0.4,       # 45 degree chamfer of the outer edges that enter the socket
+}
+# Parameters of features that the female does not have: not in its sheet.
+MALE_ONLY = {
+    "nail_l", "nail_h", "key_x", "key_h", "key_cap", "tab_n", "tab_t", "tab_h", "tab_gap",
+    "mark_size", "mark_h", "mark_yf", "mark_ym", "mark_insf", "mark_insm", "mark_len",
+    "mark_xf", "mark_xm", "z_key_top", "z_out_top",
+}
+
 DERIVED = [
     ("W_cav", "N_ways*pitch + clr_x"),
     ("H_cav", "house_h + clr_z"),
