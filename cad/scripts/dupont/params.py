@@ -17,8 +17,8 @@ PARAMS = {
     "tongue_rake": 8.0,   # degrees: the catch face top leans toward the housing
     "body_len": 17.0, "relief_len": 4.0, "tie_w": 2.6, "tie_d": 0.6,
     "nail_l": 0.6, "nail_h": 0.4,
-    # Female: longer relief walls, +X wall step behind the socket mouth.
-    "relief_len_f": 6.6, "wall_step": 0.4, "wall_step_y": 15.0,
+    # Male: longer relief walls, +X wall step behind the socket mouth.
+    "relief_len_m": 6.6, "wall_step": 0.4, "wall_step_y": 15.0,
     # Side latch blade, hook, thumb pad and guard.
     "blade_t": 1.2, "blade_gap": 1.6, "blade_end": 18.0, "root_len": 1.0, "root_fillet": 0.5,
     "hook_dist": 10.5, "hook_h": 0.9, "hook_flat": 0.5, "hook_ramp": 1.7, "hook_inset": 0.8,
@@ -32,7 +32,27 @@ PARAMS = {
     # tab_t along the tongue, tab_h across its thickness.
     "tab_n": 4, "tab_t": 1.0, "tab_h": 1.0, "tab_gap": 0.1,
     "mark_size": 1.6, "mark_h": 0.4,
-    "mark_yf": 15.0, "mark_ym": 1.0, "mark_insf": 1.18, "mark_insm": 1.98,
+    "mark_ym": 15.0, "mark_yf": 1.0, "mark_insm": 1.18, "mark_insf": 1.98,
+}
+
+# Values of the male sheet only. The male prints on its Z 0 face, 0.2 mm layers, no
+# supports: its Z levels are multiples of 0.2.
+MALE = {
+    "clr_z": 0.30, "lip_in": 0.40,
+    "tongue_w": 1.74,     # slits of pitch - tongue_w = 0.8
+}
+# Parameters that exist on the male only.
+MALE_EXTRA = {
+    "hook_z0": 0.6,       # the latch hook starts here and grows outward at 45 degrees
+    # Compensation of the squashed first layer (elephant foot), two 0.2 layers high.
+    "slit_chf": 0.4,      # 45 degree chamfer of the tongue edges on the bed
+    "bed_chf": 0.4,       # 45 degree chamfer of the outer edges that enter the socket
+}
+# Parameters of features that the male does not have: not in its sheet.
+FEMALE_ONLY = {
+    "nail_l", "nail_h", "key_x", "key_h", "key_cap", "tab_n", "tab_t", "tab_h", "tab_gap",
+    "mark_size", "mark_h", "mark_ym", "mark_yf", "mark_insm", "mark_insf", "mark_len",
+    "mark_xm", "mark_xf", "z_key_top", "z_out_top",
 }
 
 DERIVED = [
@@ -51,7 +71,7 @@ DERIVED = [
     ("x_blade_out", "x_blade_in + blade_t"),
     ("y_catch", "root_len + hook_dist"),
     ("win_rear", "y_catch + clr_axial"),
-    # Window margin around the hook in Z: the female's free play (clr_mate) plus print
+    # Window margin around the hook in Z: the male's free play (clr_mate) plus print
     # tolerance.
     ("win_clr_z", "clr_mate + 0.25"),
     # Socket: not symmetric in X.
@@ -64,11 +84,11 @@ DERIVED = [
     ("z_key_top", "H_body + key_h + clr_mate"),
     ("z_out_top", "z_key_top + key_cap"),
     ("z_out_bot", "-clr_mate - sock_floor"),
-    ("mark_xf", "-(W_body/2 - mark_insf)"),
-    ("mark_xm", "x_out_neg + mark_insm"),
-    # Tie notches: Y start on the male (tie_y0) and on the female (tie_y0_f).
+    ("mark_xm", "-(W_body/2 - mark_insm)"),
+    ("mark_xf", "x_out_neg + mark_insf"),
+    # Tie notches: Y start on the female (tie_y0) and on the male (tie_y0_m).
     ("tie_y0", "body_len + 0.6"),
-    ("tie_y0_f", "body_len + 3.2"),
+    ("tie_y0_m", "body_len + 3.2"),
     # Pin-1 mark: equilateral triangle, side mark_size; its length along Y.
     ("mark_len", "mark_size*sqrt(3)/2"),
 ]

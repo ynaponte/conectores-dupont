@@ -1,5 +1,7 @@
 # Carcaça multivias para jumpers DuPont 1 pino — projeto
 
+> **Nomes trocados em 2026-12-28.** Este documento é anterior à troca: a "fêmea" daqui é hoje o macho (com a trava) e o "macho" daqui é hoje a fêmea (com o bocal).
+
 Data: 2026-12-04. Estado: aguardando aprovação.
 
 ## Intenção
